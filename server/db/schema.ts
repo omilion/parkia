@@ -2285,4 +2285,20 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    id: "084_plan_uf_prices",
+    up: (db) => {
+      // La 075 fijaba el precio en UF de 'enterprise', un plan que no existe: Business quedaba en 0 y se cobraba en pesos.
+      // Valores del catalogo de ese momento (shared/plans.ts). Solo se completa lo que esta en 0.
+      db.exec(`
+        UPDATE plans SET price_uf_centis = CASE code
+          WHEN 'starter' THEN 100
+          WHEN 'pro' THEN 250
+          WHEN 'business' THEN 500
+          ELSE price_uf_centis
+        END
+        WHERE price_uf_centis = 0 AND code IN ('starter', 'pro', 'business');
+      `);
+    },
+  },
 ];

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PLAN_CODES } from "../plans";
 import { optionalText, requiredText, rutField } from "./common";
 
 /**
@@ -12,7 +13,7 @@ export const selfServeSignupSchema = z.object({
   email: z.string().trim().email("Ingresa un correo válido").max(160, "Correo demasiado largo"),
   password: z.string().min(8, "La clave debe tener al menos 8 caracteres").max(128, "Clave demasiado larga"),
   branch_name: optionalText,
-  plan_code: z.enum(["starter", "pro", "business"]).optional(),
+  plan_code: z.enum(PLAN_CODES).optional(),
   accept_terms: z.literal(true, { error: "Debes aceptar los términos y la política de privacidad" }),
 });
 

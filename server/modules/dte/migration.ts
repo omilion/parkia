@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import type { Db } from "../../db/engine/types";
-import { localDate } from "../../platform/timezone";
+// shared/dates y no platform/timezone: este modulo lo carga el esquema, y timezone importa la base (ciclo).
+import { formatLocalDate } from "../../../shared/dates";
 
 /**
  * Tablas del modulo DTE (docs/PARKIA_PLAN_V2.md, seccion 3.3), version SQLite.
@@ -160,7 +161,7 @@ const MAX_FOLIO_ATTEMPTS = 5;
  * usa la fecha local de Chile (America/Santiago) para vencimiento y reintenta ante conflicto optimista.
  */
 export async function takeNextFolio(db: Db, input: { tenantId: number; environment: string; dteType: number; now?: Date }) {
-  const todayChile = localDate("America/Santiago", input.now ?? new Date());
+  const todayChile = formatLocalDate("America/Santiago", input.now ?? new Date());
 
   for (let attempt = 1; attempt <= MAX_FOLIO_ATTEMPTS; attempt += 1) {
     const caf = await db.prepare(`
