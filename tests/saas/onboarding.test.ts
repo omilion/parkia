@@ -49,7 +49,7 @@ test("6.2 asistente de inicio: estado resumible, importacion CSV de plazas, tari
 
   const cookie = await harness.loginAs("diego@sur.cl", "Password123!");
 
-  // 1. Estado inicial del onboarding
+  // 1. Estado inicial del onboarding (la sucursal aun no tiene direccion/comuna)
   const status1Res = await fetch(`${harness.baseUrl}/api/onboarding/status`, {
     headers: { Cookie: cookie },
   });
@@ -57,12 +57,50 @@ test("6.2 asistente de inicio: estado resumible, importacion CSV de plazas, tari
   const status1 = (await status1Res.json()) as any;
   assert.equal(status1.completed, false);
   assert.equal(status1.dismissed, false);
-  assert.equal(status1.steps.branch.done, true);
+  assert.equal(status1.steps.branch.done, false);
   assert.equal(status1.steps.spaces.done, false);
-  assert.equal(status1.next_step, "spaces");
+  assert.equal(status1.next_step, "branch");
 
   const branchName = String(status1.steps.branch.first_branch.name);
   const branchId = Number(status1.steps.branch.first_branch.id);
+
+  // Completar Paso 1: direccion y comuna de la sucursal
+  const patchBranchRes = await fetch(`${harness.baseUrl}/api/branches/${branchId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({
+      name: branchName,
+      address: "Av. Libertad 450",
+      commune: "Viña del Mar",
+      reason: "Configuración inicial de sucursal",
+    }),
+  });
+  assert.equal(patchBranchRes.status, 200);
+
+  const statusAfterBranchRes = await fetch(`${harness.baseUrl}/api/onboarding/status`, {
+    headers: { Cookie: cookie },
+  });
+  const statusAfterBranch = (await statusAfterBranchRes.json()) as any;
+  assert.equal(statusAfterBranch.steps.branch.done, true);
+  assert.equal(statusAfterBranch.next_step, "spaces");
+
+  // Un segundo registro con correo nuevo y el mismo RUT debe devolver 409 sin crear tenant huerfano
+  const tenantsBefore = (await harness.db.prepare("SELECT COUNT(*) AS count FROM tenants").get()) as { count: number };
+  const dupRutRes = await fetch(`${harness.baseUrl}/api/public/signup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      company_name: "Otro Estacionamiento SpA",
+      company_rut: "76.123.456-0",
+      owner_name: "Otro Dueno",
+      email: "otro@sur.cl",
+      password: "Password123!",
+      accept_terms: true,
+    }),
+  });
+  assert.equal(dupRutRes.status, 409);
+  const tenantsAfter = (await harness.db.prepare("SELECT COUNT(*) AS count FROM tenants").get()) as { count: number };
+  assert.equal(tenantsAfter.count, tenantsBefore.count);
 
   // 2. Importacion masiva CSV de plazas (incluye duplicado en el mismo CSV)
   const csv = [

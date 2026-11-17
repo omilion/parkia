@@ -295,20 +295,20 @@ const Dashboard = ({ user }: { user: StaffUser }) => {
         <div
           role="region"
           aria-label="Asistente de configuración inicial"
-          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-2xl border border-indigo-200 bg-indigo-50 px-5 py-4"
+          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-2xl border border-[#BBD6F2] bg-[#EAF3FB] px-5 py-4"
         >
           <div className="space-y-1">
-            <p className="text-sm font-bold text-indigo-950">
+            <p className="text-sm font-bold text-[#111827]">
               Completa la configuración inicial ({onboardingDoneCount}/5 pasos)
             </p>
-            <p className="text-xs text-indigo-900">
+            <p className="text-xs text-[#374151]">
               Configura tu sucursal, carga tus plazas, define una tarifa y emite tu primer ticket de prueba.
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <Link
               to="/inicio"
-              className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+              className="rounded-xl bg-[#2B6CB0] px-4 py-2 text-xs font-bold text-white hover:bg-[#245994]"
             >
               Continuar asistente
             </Link>
@@ -329,7 +329,7 @@ const Dashboard = ({ user }: { user: StaffUser }) => {
                 });
               }}
               disabled={apiWrite.isPending}
-              className="rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs font-semibold text-indigo-900 hover:bg-indigo-100 disabled:opacity-50"
+              className="rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-slate-50 disabled:opacity-50"
             >
               Ocultar
             </button>

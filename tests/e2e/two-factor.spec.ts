@@ -8,7 +8,7 @@ const EMAIL = 'dospasos-e2e@parkia.local';
 const PASSWORD = 'ClaveSegura2026!x';
 
 async function signIn(page: Page, code?: string) {
-  await page.goto('/');
+  await page.goto('/ingresar');
   await page.getByLabel('Email', { exact: true }).fill(EMAIL);
   await page.getByLabel('Clave', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Ingresar', exact: true }).click();

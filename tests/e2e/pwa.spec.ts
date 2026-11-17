@@ -15,7 +15,7 @@ test('la app es instalable: manifest válido con iconos reales', async ({ page, 
 });
 
 test('el shell de la app carga sin conexión una vez instalado el service worker', async ({ page, context }) => {
-  await page.goto('/');
+  await page.goto('/ingresar');
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   // Recarga hasta que la página quede controlada por el service worker.
   await expect.poll(async () => { await page.reload(); return page.evaluate(() => Boolean(navigator.serviceWorker.controller)); }, { timeout: 15000 }).toBe(true);

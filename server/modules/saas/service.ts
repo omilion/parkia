@@ -4,12 +4,14 @@ import { hashPassword } from "../../auth/password";
 import { createSession, getCurrentUser } from "../../auth/sessions";
 import { allowPublicAttempt } from "../../middleware/publicAttempts";
 import { publicBaseUrl } from "../../platform/http/baseUrl";
-import { recentMailCount, sendMail } from "../../platform/mail";
+import { getMailConfig, recentMailCount, sendMail } from "../../platform/mail";
 import { DEFAULT_TIMEZONE, localDate } from "../../platform/timezone";
 import { recordStaffAccessEvent } from "../../staffAccess";
 import { getTenantIdFromRequest, isReservedPlatformEmail } from "../../tenant";
 import {
   findStaffByEmail,
+  findStaffByRut,
+  findActivePlanIdByCode,
   findStarterPlanId,
   findValidEmailVerificationToken,
   insertEmailVerificationToken,
@@ -40,6 +42,12 @@ function expiresAtHoursFromNow(hours: number): string {
 const GENERIC_SIGNUP_MESSAGE =
   "Si el correo es válido, enviamos un enlace de confirmación válido por 24 horas.";
 
+function canExposeDevVerificationToken(): boolean {
+  if (process.env.NODE_ENV === "production") return false;
+  const transport = getMailConfig().transport;
+  return transport === "console" || transport === "memory";
+}
+
 export async function registerSelfServeTenant(
   req: Request,
   input: {
@@ -49,10 +57,11 @@ export async function registerSelfServeTenant(
     email: string;
     password: string;
     branch_name?: string | null;
+    plan_code?: "starter" | "pro" | "business";
   },
 ): Promise<
   | { status: 201 | 200; body: { success: true; message: string; verification_token?: string } }
-  | { status: 429 | 500; body: { error: string } }
+  | { status: 409 | 429 | 500; body: { error: string } }
 > {
   const ip = String(req.ip || req.socket?.remoteAddress || "unknown");
   const email = input.email.trim().toLowerCase();
@@ -74,7 +83,16 @@ export async function registerSelfServeTenant(
     };
   }
 
-  const planId = await findStarterPlanId();
+  const normalizedRut = normalizeRutDisplay(input.company_rut);
+  const existingRut = await findStaffByRut(normalizedRut);
+  if (existingRut) {
+    return {
+      status: 409,
+      body: { error: "Ya existe una cuenta registrada con ese RUT." },
+    };
+  }
+
+  const planId = await findActivePlanIdByCode(input.plan_code);
   if (!planId) {
     return {
       status: 500,
@@ -118,7 +136,7 @@ export async function registerSelfServeTenant(
     body: {
       success: true,
       message: GENERIC_SIGNUP_MESSAGE,
-      ...(process.env.NODE_ENV !== "production" ? { verification_token: token } : {}),
+      ...(canExposeDevVerificationToken() ? { verification_token: token } : {}),
     },
   };
 }
@@ -202,7 +220,7 @@ export async function resendVerificationEmail(
     body: {
       success: true,
       message: GENERIC_SIGNUP_MESSAGE,
-      ...(process.env.NODE_ENV !== "production" ? { verification_token: token } : {}),
+      ...(canExposeDevVerificationToken() ? { verification_token: token } : {}),
     },
   };
 }
@@ -211,8 +229,12 @@ export async function getOnboardingStatusForRequest(req: Request) {
   const tenantId = await getTenantIdFromRequest(req);
   const raw = await queryOnboardingStatus(tenantId);
 
+  const hasBranchLocation = Boolean(
+    raw.firstBranch &&
+      (String(raw.firstBranch.address || "").trim() || String(raw.firstBranch.commune || "").trim()),
+  );
   const steps = {
-    branch: { done: raw.branchesCount > 0, count: raw.branchesCount, first_branch: raw.firstBranch },
+    branch: { done: hasBranchLocation || raw.branchesCount > 1, count: raw.branchesCount, first_branch: raw.firstBranch },
     spaces: { done: raw.spacesCount > 0, count: raw.spacesCount },
     rate_plan: { done: raw.ratePlansCount > 0, count: raw.ratePlansCount },
     staff: { done: raw.staffCount > 1 || raw.staffSkipped, count: raw.staffCount, skipped: raw.staffSkipped },

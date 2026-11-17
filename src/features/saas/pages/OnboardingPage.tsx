@@ -44,7 +44,7 @@ const quickRateSchema = z.object({
 });
 
 const inputClass =
-  'w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-indigo-500';
+  'w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-[#2B6CB0]';
 const labelClass = 'block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1';
 
 export default function OnboardingPage() {
@@ -129,6 +129,20 @@ export default function OnboardingPage() {
       csv: 'Sucursal,Nombre,Estado,Precio mensual\nCasa Matriz,A-01,Disponible,65000\nCasa Matriz,A-02,Disponible,65000\nCasa Matriz,A-03,Disponible,65000',
     },
   });
+
+  useEffect(() => {
+    const branchName = status?.steps.branch.first_branch?.name?.trim();
+    if (branchName && !spacesForm.formState.isDirty) {
+      spacesForm.reset({
+        csv: [
+          'Sucursal,Nombre,Estado,Precio mensual',
+          `${branchName},A-01,Disponible,65000`,
+          `${branchName},A-02,Disponible,65000`,
+          `${branchName},A-03,Disponible,65000`,
+        ].join('\n'),
+      });
+    }
+  }, [status?.steps.branch.first_branch?.name]);
 
   const onImportSpaces = spacesForm.handleSubmit(async (values) => {
     setErrorMsg(null);
@@ -263,19 +277,43 @@ export default function OnboardingPage() {
     <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-indigo-700">Asistente de inicio</p>
-          <h1 className="text-2xl font-bold text-slate-900">Configura tu estacionamiento</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Avanza paso a paso. Si sales, podrás retomar exactamente donde quedaste.
+          <h1 className="text-2xl font-bold text-[#111827]">Configura tu estacionamiento</h1>
+          <p className="mt-1 text-sm text-[#374151]">
+            Asistente de inicio: avanza paso a paso. Si sales, podrás retomar exactamente donde quedaste.
           </p>
         </div>
         <Link
           to="/"
           className="min-h-11 inline-flex items-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
         >
-          Volver al inicio
+          Volver al panel
         </Link>
       </div>
+
+      {status?.completed && (
+        <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-base font-bold text-emerald-950">Configuración inicial lista</h2>
+            <p className="text-sm text-emerald-900">
+              Ya tienes sucursal, plazas, tarifa y ticket de prueba listos. Puedes pasar al panel o empezar a operar en portería.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 shrink-0">
+            <Link
+              to="/"
+              className="min-h-11 inline-flex items-center rounded-lg bg-[#F5C518] px-4 py-2.5 text-sm font-bold text-[#111827] hover:bg-[#E5B60D]"
+            >
+              Ir al panel de control
+            </Link>
+            <Link
+              to="/operar"
+              className="min-h-11 inline-flex items-center rounded-lg bg-[#2B6CB0] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#245994]"
+            >
+              Ir a operar
+            </Link>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {stepOrder.map((step) => {
@@ -288,7 +326,7 @@ export default function OnboardingPage() {
               onClick={() => setActiveStep(step.key)}
               className={`min-h-11 flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-xs font-bold transition-colors ${
                 isCurrent
-                  ? 'border-indigo-600 bg-indigo-50 text-indigo-900'
+                  ? 'border-[#2B6CB0] bg-[#EAF3FB] text-[#111827]'
                   : done
                     ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -465,7 +503,7 @@ export default function OnboardingPage() {
                 </select>
               </div>
             </div>
-            <button type="submit" className="min-h-11 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-700">
+            <button type="submit" className="min-h-11 rounded-xl bg-[#2B6CB0] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#245994]">
               Registrar primer ticket
             </button>
           </form>

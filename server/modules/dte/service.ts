@@ -1,4 +1,5 @@
 import type { Db } from "../../db/engine/types";
+import { runWithTenant, runWithoutTenant } from "../../db/engine/context";
 import { decryptSecret, decryptSecretString, encryptSecret } from "../../platform/secrets";
 import { localDate } from "../../platform/timezone";
 import { takeNextFolio } from "./migration";
@@ -206,78 +207,107 @@ export function createDteService(deps: DteServiceDeps) {
 
   /** Descifra y carga el certificado activo. El resultado vive solo en memoria. */
   async function loadActiveCertificate(tenantId: number): Promise<LoadedCertificate> {
-    const row = await activeCertificateRow(tenantId);
-    if (!row) throw new DteServiceError("La empresa aun no ha cargado su certificado digital", "NO_CERTIFICATE");
-    const pfx = decryptSecret(row.pfx_encrypted, { tenantId, purpose: "dte.certificate.pfx" });
-    const password = decryptSecretString(row.password_encrypted, { tenantId, purpose: "dte.certificate.password" });
-    return loadPfx(pfx, password, { now: now() });
+    return await runWithTenant(tenantId, async () => {
+      const row = await activeCertificateRow(tenantId);
+      if (!row) throw new DteServiceError("La empresa aun no ha cargado su certificado digital", "NO_CERTIFICATE");
+      const pfx = decryptSecret(row.pfx_encrypted, { tenantId, purpose: "dte.certificate.pfx" });
+      const password = decryptSecretString(row.password_encrypted, { tenantId, purpose: "dte.certificate.password" });
+      return loadPfx(pfx, password, { now: now() });
+    });
   }
 
   async function uploadCertificate(tenantId: number, input: { pfxBase64: string; password: string }, staffId?: number | null) {
-    const pfx = Buffer.from(input.pfxBase64, "base64");
-    if (!pfx.length) throw new DteServiceError("El archivo del certificado esta vacio", "INVALID_FILE");
-    const cert = loadPfx(pfx, input.password, { now: now() });
-    const settings = await getSettings(tenantId);
-    const warnings: string[] = [];
-    if (!cert.subjectRut && !settings.rut_envia) {
-      warnings.push("No se pudo leer el RUT del titular del certificado: ingresalo en 'RUT de quien envia' en los datos del emisor.");
-    }
+    return await runWithTenant(tenantId, async () => {
+      const pfx = Buffer.from(input.pfxBase64, "base64");
+      if (!pfx.length) throw new DteServiceError("El archivo del certificado esta vacio", "INVALID_FILE");
+      const cert = loadPfx(pfx, input.password, { now: now() });
+      const settings = await getSettings(tenantId);
+      const warnings: string[] = [];
+      if (!cert.subjectRut && !settings.rut_envia) {
+        warnings.push("No se pudo leer el RUT del titular del certificado: ingresalo en 'RUT de quien envia' en los datos del emisor.");
+      }
 
-    await db.transaction(async () => {
-      await db.prepare("UPDATE dte_certificates SET active = 0 WHERE tenant_id = ?").run(tenantId);
-      await db.prepare("DELETE FROM dte_certificates WHERE tenant_id = ? AND fingerprint = ?").run(tenantId, cert.fingerprintSha256);
-      await db.prepare(`
-        INSERT INTO dte_certificates (tenant_id, pfx_encrypted, password_encrypted, subject_rut, subject_name, issuer, serial_number,
-          fingerprint, valid_from, valid_to, active, uploaded_by_staff_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
-      `).run(
-        tenantId,
-        encryptSecret(pfx, { tenantId, purpose: "dte.certificate.pfx" }),
-        encryptSecret(input.password, { tenantId, purpose: "dte.certificate.password" }),
-        cert.subjectRut, cert.subjectName, cert.issuerName, cert.serialNumber, cert.fingerprintSha256,
-        cert.validFrom.toISOString(), cert.validTo.toISOString(), staffId ?? null,
-      );
-      // La conexion probada con el certificado anterior ya no vale.
-      await db.prepare("UPDATE dte_settings SET connection_ok = NULL, connection_message = NULL WHERE tenant_id = ?").run(tenantId);
-      await recordEvent(tenantId, { type: "certificate_uploaded", message: cert.subjectName, staffId });
-    })();
-    return { certificate: certificateSummary(await activeCertificateRow(tenantId)), warnings };
+      await db.transaction(async () => {
+        await db.prepare("UPDATE dte_certificates SET active = 0 WHERE tenant_id = ?").run(tenantId);
+        await db.prepare("DELETE FROM dte_certificates WHERE tenant_id = ? AND fingerprint = ?").run(tenantId, cert.fingerprintSha256);
+        await db.prepare(`
+          INSERT INTO dte_certificates (tenant_id, pfx_encrypted, password_encrypted, subject_rut, subject_name, issuer, serial_number,
+            fingerprint, valid_from, valid_to, active, uploaded_by_staff_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+        `).run(
+          tenantId,
+          encryptSecret(pfx, { tenantId, purpose: "dte.certificate.pfx" }),
+          encryptSecret(input.password, { tenantId, purpose: "dte.certificate.password" }),
+          cert.subjectRut, cert.subjectName, cert.issuerName, cert.serialNumber, cert.fingerprintSha256,
+          cert.validFrom.toISOString(), cert.validTo.toISOString(), staffId ?? null,
+        );
+        // La conexion probada con el certificado anterior ya no vale.
+        await db.prepare("UPDATE dte_settings SET connection_ok = NULL, connection_message = NULL WHERE tenant_id = ?").run(tenantId);
+        await recordEvent(tenantId, { type: "certificate_uploaded", message: cert.subjectName, staffId });
+      })();
+      return { certificate: certificateSummary(await activeCertificateRow(tenantId)), warnings };
+    });
   }
 
   async function removeCertificate(tenantId: number, staffId?: number | null) {
-    await db.prepare("DELETE FROM dte_certificates WHERE tenant_id = ?").run(tenantId);
-    await db.prepare("UPDATE dte_settings SET connection_ok = NULL, connection_message = NULL WHERE tenant_id = ?").run(tenantId);
-    await recordEvent(tenantId, { type: "certificate_removed", staffId });
+    await runWithTenant(tenantId, async () => {
+      await db.prepare("DELETE FROM dte_certificates WHERE tenant_id = ?").run(tenantId);
+      await db.prepare("UPDATE dte_settings SET connection_ok = NULL, connection_message = NULL WHERE tenant_id = ?").run(tenantId);
+      await recordEvent(tenantId, { type: "certificate_removed", staffId });
+    });
   }
 
   // ---------------------------------------------------------------- CAF
 
   async function uploadCaf(tenantId: number, input: { content: string }, staffId?: number | null) {
-    const settings = await getSettings(tenantId);
-    if (!settings.rut_emisor) throw new DteServiceError("Primero completa los datos del emisor: el CAF debe corresponder a su RUT", "NO_EMISOR");
-    const caf = parseCaf(input.content, { rutEmisor: settings.rut_emisor });
+    return await runWithTenant(tenantId, async () => {
+      const settings = await getSettings(tenantId);
+      if (!settings.rut_emisor) throw new DteServiceError("Primero completa los datos del emisor: el CAF debe corresponder a su RUT", "NO_EMISOR");
+      const caf = parseCaf(input.content, { rutEmisor: settings.rut_emisor });
 
-    const overlap = await db.prepare(`
-      SELECT folio_from, folio_to FROM dte_cafs
-      WHERE tenant_id = ? AND environment = ? AND dte_type = ? AND status != 'voided' AND folio_from <= ? AND folio_to >= ?
-    `).get(tenantId, caf.environment, caf.type, caf.folioTo, caf.folioFrom) as { folio_from: number; folio_to: number } | undefined;
-    if (overlap) throw new DteServiceError(`Este CAF se traslapa con el rango ${overlap.folio_from}-${overlap.folio_to} ya cargado`, "CAF_OVERLAP");
+      const overlap = await db.prepare(`
+        SELECT folio_from, folio_to FROM dte_cafs
+        WHERE tenant_id = ? AND environment = ? AND dte_type = ? AND status != 'voided' AND folio_from <= ? AND folio_to >= ?
+      `).get(tenantId, caf.environment, caf.type, caf.folioTo, caf.folioFrom) as { folio_from: number; folio_to: number } | undefined;
+      if (overlap) throw new DteServiceError(`Este CAF se traslapa con el rango ${overlap.folio_from}-${overlap.folio_to} ya cargado`, "CAF_OVERLAP");
 
-    await db.prepare(`
-      INSERT INTO dte_cafs (tenant_id, environment, dte_type, folio_from, folio_to, next_folio, caf_xml_encrypted, authorized_at, expires_at, uploaded_by_staff_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(tenantId, caf.environment, caf.type, caf.folioFrom, caf.folioTo, caf.folioFrom,
-      encryptSecret(readCafFile(input.content), { tenantId, purpose: "dte.caf" }), caf.authorizedAt, caf.expiresAt, staffId ?? null);
-    await recordEvent(tenantId, { type: "caf_uploaded", message: `Tipo ${caf.type}: ${caf.folioFrom}-${caf.folioTo} (${caf.environment})`, staffId });
-    return { type: caf.type, environment: caf.environment, folioFrom: caf.folioFrom, folioTo: caf.folioTo, authorizedAt: caf.authorizedAt, expiresAt: caf.expiresAt };
+      await db.prepare(`
+        INSERT INTO dte_cafs (tenant_id, environment, dte_type, folio_from, folio_to, next_folio, caf_xml_encrypted, authorized_at, expires_at, uploaded_by_staff_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(tenantId, caf.environment, caf.type, caf.folioFrom, caf.folioTo, caf.folioFrom,
+        encryptSecret(readCafFile(input.content), { tenantId, purpose: "dte.caf" }), caf.authorizedAt, caf.expiresAt, staffId ?? null);
+      await recordEvent(tenantId, { type: "caf_uploaded", message: `Tipo ${caf.type}: ${caf.folioFrom}-${caf.folioTo} (${caf.environment})`, staffId });
+      return { type: caf.type, environment: caf.environment, folioFrom: caf.folioFrom, folioTo: caf.folioTo, authorizedAt: caf.authorizedAt, expiresAt: caf.expiresAt };
+    });
   }
 
   async function listCafs(tenantId: number) {
-    const rows = await db.prepare(`
-      SELECT id, environment, dte_type, folio_from, folio_to, next_folio, authorized_at, expires_at, status
-      FROM dte_cafs WHERE tenant_id = ? ORDER BY environment, dte_type, folio_from
-    `).all(tenantId) as Array<{ id: number; environment: SiiEnvironment; dte_type: number; folio_from: number; folio_to: number; next_folio: number; authorized_at: string; expires_at: string | null; status: string }>;
-    return rows.map(row => ({ ...row, remaining: Math.max(row.folio_to - row.next_folio + 1, 0) }));
+    return await runWithTenant(tenantId, async () => {
+      const rows = await db.prepare(`
+        SELECT id, environment, dte_type, folio_from, folio_to, next_folio, authorized_at, expires_at, status
+        FROM dte_cafs WHERE tenant_id = ? ORDER BY environment, dte_type, folio_from
+      `).all(tenantId) as Array<{ id: number; environment: SiiEnvironment; dte_type: number; folio_from: number; folio_to: number; next_folio: number; authorized_at: string; expires_at: string | null; status: string }>;
+      return rows.map(row => ({ ...row, remaining: Math.max(row.folio_to - row.next_folio + 1, 0) }));
+    });
+  }
+
+  async function voidCaf(tenantId: number, cafId: number, staffId?: number | null) {
+    return await runWithTenant(tenantId, async () => {
+      const existing = await db.prepare(`
+        SELECT id, environment, dte_type, folio_from, folio_to, status
+        FROM dte_cafs WHERE tenant_id = ? AND id = ?
+      `).get(tenantId, cafId) as { id: number; environment: SiiEnvironment; dte_type: number; folio_from: number; folio_to: number; status: string } | undefined;
+      if (!existing) throw new DteServiceError("CAF no encontrado", "CAF_NOT_FOUND", 404);
+      if (existing.status === "voided") throw new DteServiceError("El CAF ya fue anulado", "CAF_ALREADY_VOIDED", 409);
+
+      await db.prepare("UPDATE dte_cafs SET status = 'voided' WHERE tenant_id = ? AND id = ?").run(tenantId, cafId);
+      await recordEvent(tenantId, {
+        type: "caf_voided",
+        message: `Tipo ${existing.dte_type}: ${existing.folio_from}-${existing.folio_to} (${existing.environment})`,
+        staffId,
+      });
+      return { id: existing.id, environment: existing.environment, dte_type: existing.dte_type, folio_from: existing.folio_from, folio_to: existing.folio_to, status: "voided" };
+    });
   }
 
   // ---------------------------------------------------------------- emision
@@ -327,7 +357,7 @@ export function createDteService(deps: DteServiceDeps) {
 
     try {
       const document = await db.transaction(async () => {
-        const taken = await takeNextFolio(db, { tenantId, environment, dteType: input.dteType });
+        const taken = await takeNextFolio(db, { tenantId, environment, dteType: input.dteType, now: now() });
         const cafRow = await db.prepare("SELECT caf_xml_encrypted FROM dte_cafs WHERE id = ?").get(taken.cafId) as { caf_xml_encrypted: string };
         const cafXml = decryptSecretString(cafRow.caf_xml_encrypted, { tenantId, purpose: "dte.caf" });
         const caf = parseCaf(cafXml, { rutEmisor: settings.rut_emisor as string, type: input.dteType });
@@ -425,9 +455,14 @@ export function createDteService(deps: DteServiceDeps) {
 
   /** Reconcilia las boletas de todas las empresas que ya estan en produccion. */
   async function reconcileAllTenants() {
-    const tenants = await db.prepare("SELECT tenant_id FROM dte_settings WHERE status = 'production'").all() as Array<{ tenant_id: number }>;
+    const tenants = await runWithoutTenant(async () =>
+      db.prepare("SELECT tenant_id FROM dte_settings WHERE status = 'production'").all() as Promise<Array<{ tenant_id: number }>>,
+    );
     const results: Array<{ tenantId: number; issued: number }> = [];
-    for (const { tenant_id } of tenants) results.push({ tenantId: tenant_id, issued: await reconcileTicketBoletas(tenant_id) });
+    for (const { tenant_id } of tenants) {
+      const issued = await runWithTenant(tenant_id, () => reconcileTicketBoletas(tenant_id));
+      results.push({ tenantId: tenant_id, issued });
+    }
     return results;
   }
 
@@ -474,55 +509,59 @@ export function createDteService(deps: DteServiceDeps) {
   /** Envia al SII los documentos en cola de una empresa (o de todas). Nunca lanza: devuelve un resumen. */
   async function sendPending(options: { tenantId?: number } = {}) {
     const summary: Array<{ tenantId: number; environment: string; sent: number; failed: number; error?: string }> = [];
-    const groups = await db.prepare(`
-      SELECT DISTINCT tenant_id, environment FROM dte_documents
-      WHERE status = 'queued' AND (next_attempt_at IS NULL OR next_attempt_at <= ?) ${options.tenantId ? "AND tenant_id = ?" : ""}
-    `).all(...(options.tenantId ? [sqlTime(now()), options.tenantId] : [sqlTime(now())])) as Array<{ tenant_id: number; environment: SiiEnvironment }>;
+    const groups = await runWithoutTenant(async () =>
+      db.prepare(`
+        SELECT DISTINCT tenant_id, environment FROM dte_documents
+        WHERE status = 'queued' AND (next_attempt_at IS NULL OR next_attempt_at <= ?) ${options.tenantId ? "AND tenant_id = ?" : ""}
+      `).all(...(options.tenantId ? [sqlTime(now()), options.tenantId] : [sqlTime(now())])) as Promise<Array<{ tenant_id: number; environment: SiiEnvironment }>>,
+    );
 
     for (const group of groups) {
       const tenantId = group.tenant_id;
       const entry = { tenantId, environment: group.environment, sent: 0, failed: 0 } as (typeof summary)[number];
       summary.push(entry);
-      const queued = await db.prepare(`
-        SELECT * FROM dte_documents WHERE tenant_id = ? AND environment = ? AND status = 'queued' AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
-        ORDER BY folio ASC LIMIT 1000
-      `).all(tenantId, group.environment, sqlTime(now())) as DteDocumentRow[];
-      try {
-        const settings = await getSettings(tenantId);
-        if (settings.environment !== group.environment) throw new DteServiceError("Los documentos en cola son de otro ambiente", "ENV_MISMATCH");
-        const provider = buildProvider(tenantId, settings, await loadActiveCertificate(tenantId));
-        for (const kind of ["boleta", "dte"] as const) {
-          const rows = queued.filter(row => isBoleta(row.dte_type) === (kind === "boleta"));
-          for (let offset = 0; offset < rows.length; offset += BATCH_SIZE) {
-            const chunk = rows.slice(offset, offset + BATCH_SIZE);
-            try {
-              const result = await provider.sendBatch(chunk.map(rowToSigned));
-              await db.transaction(async () => {
-                const envio = await db.prepare(`
-                  INSERT INTO dte_envios (tenant_id, environment, kind, xml_signed, document_count, track_id, status, attempts, next_attempt_at)
-                  VALUES (?, ?, ?, ?, ?, ?, 'uploaded', 0, ?)
-                `).run(tenantId, group.environment, kind === "boleta" ? "EnvioBOLETA" : "EnvioDTE", result.envioXml, chunk.length, result.trackId,
-                  sqlTime(new Date(now().getTime() + POLL_MIN_SECONDS * 1000)));
-                const envioId = Number(envio.lastInsertRowid);
-                const mark = db.prepare("UPDATE dte_documents SET status = 'sent', envio_id = ?, track_id = ?, status_detail = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
-                for (const row of chunk) {
-                  await mark.run(envioId, result.trackId, row.id);
-                  await recordEvent(tenantId, { documentId: row.id, envioId, type: "sent", status: "sent", message: `Track ${result.trackId}` });
-                }
-              })();
-              entry.sent += chunk.length;
-            } catch (error) {
-              await failSend(tenantId, chunk, error);
-              entry.failed += chunk.length;
-              entry.error = error instanceof Error ? error.message : String(error);
+      await runWithTenant(tenantId, async () => {
+        const queued = await db.prepare(`
+          SELECT * FROM dte_documents WHERE tenant_id = ? AND environment = ? AND status = 'queued' AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
+          ORDER BY folio ASC LIMIT 1000
+        `).all(tenantId, group.environment, sqlTime(now())) as DteDocumentRow[];
+        try {
+          const settings = await getSettings(tenantId);
+          if (settings.environment !== group.environment) throw new DteServiceError("Los documentos en cola son de otro ambiente", "ENV_MISMATCH");
+          const provider = buildProvider(tenantId, settings, await loadActiveCertificate(tenantId));
+          for (const kind of ["boleta", "dte"] as const) {
+            const rows = queued.filter(row => isBoleta(row.dte_type) === (kind === "boleta"));
+            for (let offset = 0; offset < rows.length; offset += BATCH_SIZE) {
+              const chunk = rows.slice(offset, offset + BATCH_SIZE);
+              try {
+                const result = await provider.sendBatch(chunk.map(rowToSigned));
+                await db.transaction(async () => {
+                  const envio = await db.prepare(`
+                    INSERT INTO dte_envios (tenant_id, environment, kind, xml_signed, document_count, track_id, status, attempts, next_attempt_at)
+                    VALUES (?, ?, ?, ?, ?, ?, 'uploaded', 0, ?)
+                  `).run(tenantId, group.environment, kind === "boleta" ? "EnvioBOLETA" : "EnvioDTE", result.envioXml, chunk.length, result.trackId,
+                    sqlTime(new Date(now().getTime() + POLL_MIN_SECONDS * 1000)));
+                  const envioId = Number(envio.lastInsertRowid);
+                  const mark = db.prepare("UPDATE dte_documents SET status = 'sent', envio_id = ?, track_id = ?, status_detail = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
+                  for (const row of chunk) {
+                    await mark.run(envioId, result.trackId, row.id);
+                    await recordEvent(tenantId, { documentId: row.id, envioId, type: "sent", status: "sent", message: `Track ${result.trackId}` });
+                  }
+                })();
+                entry.sent += chunk.length;
+              } catch (error) {
+                await failSend(tenantId, chunk, error);
+                entry.failed += chunk.length;
+                entry.error = error instanceof Error ? error.message : String(error);
+              }
             }
           }
+        } catch (error) {
+          await failSend(tenantId, queued, error);
+          entry.failed += queued.length;
+          entry.error = error instanceof Error ? error.message : String(error);
         }
-      } catch (error) {
-        await failSend(tenantId, queued, error);
-        entry.failed += queued.length;
-        entry.error = error instanceof Error ? error.message : String(error);
-      }
+      });
     }
     return summary;
   }
@@ -532,11 +571,13 @@ export function createDteService(deps: DteServiceDeps) {
   /** Consulta al SII el resultado de los envios pendientes y actualiza sus documentos. */
   async function pollStatuses(options: { tenantId?: number } = {}) {
     const summary: Array<{ tenantId: number; checked: number; accepted: number; rejected: number; pending: number; error?: string }> = [];
-    const envios = await db.prepare(`
-      SELECT id, tenant_id, environment, kind, track_id, attempts FROM dte_envios
-      WHERE status = 'uploaded' AND track_id IS NOT NULL AND (next_attempt_at IS NULL OR next_attempt_at <= ?) ${options.tenantId ? "AND tenant_id = ?" : ""}
-      ORDER BY id LIMIT 200
-    `).all(...(options.tenantId ? [sqlTime(now()), options.tenantId] : [sqlTime(now())])) as EnvioRow[];
+    const envios = await runWithoutTenant(async () =>
+      db.prepare(`
+        SELECT id, tenant_id, environment, kind, track_id, attempts FROM dte_envios
+        WHERE status = 'uploaded' AND track_id IS NOT NULL AND (next_attempt_at IS NULL OR next_attempt_at <= ?) ${options.tenantId ? "AND tenant_id = ?" : ""}
+        ORDER BY id LIMIT 200
+      `).all(...(options.tenantId ? [sqlTime(now()), options.tenantId] : [sqlTime(now())])) as Promise<EnvioRow[]>,
+    );
 
     const byTenant = new Map<number, EnvioRow[]>();
     for (const envio of envios) byTenant.set(envio.tenant_id, [...(byTenant.get(envio.tenant_id) || []), envio]);
@@ -544,33 +585,35 @@ export function createDteService(deps: DteServiceDeps) {
     for (const [tenantId, list] of byTenant) {
       const entry = { tenantId, checked: 0, accepted: 0, rejected: 0, pending: 0 } as (typeof summary)[number];
       summary.push(entry);
-      try {
-        const settings = await getSettings(tenantId);
-        const provider = buildProvider(tenantId, settings, await loadActiveCertificate(tenantId));
-        for (const envio of list) {
-          entry.checked += 1;
-          try {
-            const status = await provider.queryStatus(envio.track_id, envio.kind === "EnvioBOLETA" ? "boleta" : "dte");
-            if (status.state === "pending") {
+      await runWithTenant(tenantId, async () => {
+        try {
+          const settings = await getSettings(tenantId);
+          const provider = buildProvider(tenantId, settings, await loadActiveCertificate(tenantId));
+          for (const envio of list) {
+            entry.checked += 1;
+            try {
+              const status = await provider.queryStatus(envio.track_id, envio.kind === "EnvioBOLETA" ? "boleta" : "dte");
+              if (status.state === "pending") {
+                entry.pending += 1;
+                await db.prepare("UPDATE dte_envios SET attempts = attempts + 1, sii_status_code = ?, next_attempt_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+                  .run(status.code, sqlTime(new Date(now().getTime() + backoffSeconds(envio.attempts + 1, POLL_MAX_SECONDS) * 1000)), envio.id);
+                continue;
+              }
+              await applyEnvioResult(tenantId, envio.id, status);
+              if (status.state === "rejected") entry.rejected += 1; else entry.accepted += 1;
+            } catch (error) {
               entry.pending += 1;
-              await db.prepare("UPDATE dte_envios SET attempts = attempts + 1, sii_status_code = ?, next_attempt_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
-                .run(status.code, sqlTime(new Date(now().getTime() + backoffSeconds(envio.attempts + 1, POLL_MAX_SECONDS) * 1000)), envio.id);
-              continue;
+              const message = error instanceof Error ? error.message : String(error);
+              entry.error = message;
+              await db.prepare("UPDATE dte_envios SET attempts = attempts + 1, next_attempt_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+                .run(sqlTime(new Date(now().getTime() + backoffSeconds(envio.attempts + 1, POLL_MAX_SECONDS) * 1000)), envio.id);
+              await recordEvent(tenantId, { envioId: envio.id, type: "poll_failed", message });
             }
-            await applyEnvioResult(tenantId, envio.id, status);
-            if (status.state === "rejected") entry.rejected += 1; else entry.accepted += 1;
-          } catch (error) {
-            entry.pending += 1;
-            const message = error instanceof Error ? error.message : String(error);
-            entry.error = message;
-            await db.prepare("UPDATE dte_envios SET attempts = attempts + 1, next_attempt_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
-              .run(sqlTime(new Date(now().getTime() + backoffSeconds(envio.attempts + 1, POLL_MAX_SECONDS) * 1000)), envio.id);
-            await recordEvent(tenantId, { envioId: envio.id, type: "poll_failed", message });
           }
+        } catch (error) {
+          entry.error = error instanceof Error ? error.message : String(error);
         }
-      } catch (error) {
-        entry.error = error instanceof Error ? error.message : String(error);
-      }
+      });
     }
     return summary;
   }
@@ -762,7 +805,7 @@ export function createDteService(deps: DteServiceDeps) {
   return {
     getSettings, saveSettings, isEmisorComplete,
     uploadCertificate, removeCertificate, loadActiveCertificate,
-    uploadCaf, listCafs,
+    uploadCaf, listCafs, voidCaf,
     issueDocument, issueBoletaForTicket, reconcileTicketBoletas, reconcileAllTenants,
     sendPending, pollStatuses,
     testConnection, saveCertificationEnvironment, generateCertificationSet, goLive,

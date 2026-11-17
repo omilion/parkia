@@ -377,3 +377,57 @@ test("facturas de contrato: la respuesta del SII se refleja en la fila de factur
     assert.equal((await ctx.db.prepare("SELECT status_sii FROM invoices WHERE id = 8").get() as { status_sii: string }).status_sii, "pending");
   }
 });
+
+test("voidCaf: anula un CAF activo, rechaza doble anulacion y permite recargar un rango", async () => {
+  const ctx = await setup();
+  await configure(ctx);
+  const cafs = await ctx.service.listCafs(1);
+  assert.equal(cafs.length, 1);
+
+  const voided = await ctx.service.voidCaf(1, cafs[0].id);
+  assert.equal(voided.status, "voided");
+
+  await assert.rejects(
+    async () => await ctx.service.voidCaf(1, cafs[0].id),
+    (error: unknown) => error instanceof DteServiceError && error.code === "CAF_ALREADY_VOIDED",
+  );
+
+  // Al estar anulado, ya no bloquea cargar un nuevo CAF que se traslape con ese rango.
+  const reuploaded = await ctx.service.uploadCaf(1, { content: createTestCaf({ type: 39, from: 50, to: 150 }) });
+  assert.equal(reuploaded.folioFrom, 50);
+});
+
+test("takeNextFolio: respeta vencimiento en America/Santiago y reintenta ante conflicto optimista", async () => {
+  const ctx = await setup();
+  await configure(ctx);
+  const { takeNextFolio } = await import("../../server/modules/dte/migration");
+
+  // 2026-11-17T01:30:00Z es 2026-11-16 22:30 en America/Santiago: un CAF que vence el 2026-11-16 sigue vigente.
+  await ctx.db.prepare("UPDATE dte_cafs SET expires_at = '2026-11-16' WHERE tenant_id = 1").run();
+  const chileNight = new Date("2026-11-17T01:30:00Z");
+
+  // Simula un conflicto optimista en el primer intento (changes: 0) y exito en el segundo.
+  const originalPrepare = ctx.db.prepare.bind(ctx.db);
+  let updateCalls = 0;
+  const wrappedDb = {
+    ...ctx.db,
+    prepare(sql: string) {
+      const stmt = originalPrepare(sql);
+      if (sql.includes("UPDATE dte_cafs SET next_folio")) {
+        return {
+          ...stmt,
+          async run(...params: unknown[]) {
+            updateCalls += 1;
+            if (updateCalls === 1) return { changes: 0, lastInsertRowid: 0 };
+            return await stmt.run(...params);
+          },
+        };
+      }
+      return stmt;
+    },
+  } as typeof ctx.db;
+
+  const taken = await takeNextFolio(wrappedDb, { tenantId: 1, environment: "certificacion", dteType: 39, now: chileNight });
+  assert.equal(taken.folio, 1);
+  assert.equal(updateCalls, 2);
+});

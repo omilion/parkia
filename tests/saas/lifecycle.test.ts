@@ -58,11 +58,11 @@ test("6.3 ciclo de suscripcion: aviso 3 dias antes, past_due con 7 dias de graci
   const signupData = { tenant_id: ctx.tenant.id };
   resetMemoryOutbox();
 
+  const { localDate } = await import("../../server/platform/timezone");
   const today = new Date();
   const isoDay = (offsetDays: number) => {
-    const d = new Date(today);
-    d.setUTCDate(d.getUTCDate() + offsetDays);
-    return d.toISOString().slice(0, 10);
+    const d = new Date(today.getTime() + offsetDays * 86_400_000);
+    return localDate("America/Santiago", d);
   };
 
   // 1. Trial vence en 2 dias -> envia aviso sin duplicar

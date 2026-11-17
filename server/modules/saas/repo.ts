@@ -15,11 +15,27 @@ export async function findStaffByEmail(email: string): Promise<StaffLookupRow | 
     .get<StaffLookupRow>(email.trim());
 }
 
+export async function findStaffByRut(rut: string): Promise<{ id: number } | undefined> {
+  return await db
+    .prepare("SELECT id FROM staff WHERE rut = ? LIMIT 1")
+    .get<{ id: number }>(rut.trim());
+}
+
 export async function findStarterPlanId(): Promise<number | null> {
   const row = await db
     .prepare("SELECT id FROM plans WHERE status = 'active' ORDER BY price_clp ASC, id ASC LIMIT 1")
     .get<{ id: number }>();
   return row ? Number(row.id) : null;
+}
+
+export async function findActivePlanIdByCode(planCode?: string): Promise<number | null> {
+  if (planCode) {
+    const byCode = await db
+      .prepare("SELECT id FROM plans WHERE code = ? AND status = 'active' LIMIT 1")
+      .get<{ id: number }>(planCode);
+    if (byCode) return Number(byCode.id);
+  }
+  return await findStarterPlanId();
 }
 
 export async function insertSelfServeTenant(input: {
@@ -37,13 +53,13 @@ export async function insertSelfServeTenant(input: {
   ipAddress?: string | null;
   userAgent?: string | null;
 }): Promise<{ tenantId: number; branchId: number; staffId: number }> {
-  const tenantInsert = await db
-    .prepare("INSERT INTO tenants (name, rut, status) VALUES (?, ?, 'active')")
-    .run(input.companyName, input.companyRut);
-  const tenantId = Number(tenantInsert.lastInsertRowid);
+  const tx = db.transaction(async () => {
+    const tenantInsert = await db
+      .prepare("INSERT INTO tenants (name, rut, status) VALUES (?, ?, 'active')")
+      .run(input.companyName, input.companyRut);
+    const tenantId = Number(tenantInsert.lastInsertRowid);
 
-  return await runWithTenant(tenantId, async () => {
-    const tx = db.transaction(async () => {
+    return await runWithTenant(tenantId, async () => {
       await db
         .prepare("INSERT INTO tenant_settings (tenant_id, company_name, company_rut) VALUES (?, ?, ?)")
         .run(tenantId, input.companyName, input.companyRut);
@@ -119,9 +135,9 @@ export async function insertSelfServeTenant(input: {
 
       return { tenantId, branchId, staffId };
     });
-
-    return await tx();
   });
+
+  return await tx();
 }
 
 export async function insertEmailVerificationToken(input: {

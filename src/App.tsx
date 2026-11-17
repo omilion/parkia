@@ -27,6 +27,7 @@ const SubscriptionPage = lazy(() => import('./features/saas/pages/SubscriptionPa
 const DevicesPage = lazy(() => import('./features/phase7/pages/DevicesPage'));
 const PortalPage = lazy(() => import('./features/phase7/pages/PortalPage'));
 const ReservationsPage = lazy(() => import('./features/phase7/pages/ReservationsPage'));
+const LandingPage = lazy(() => import('./features/public/LandingPage'));
 const OperatorPage = lazy(() => import('./features/operator/pages/OperatorPage'));
 const Dashboard = lazy(() => import('./features/dashboard/pages/Dashboard'));
 const AccessPage = lazy(() => import('./features/access/pages/AccessPage'));
@@ -84,6 +85,7 @@ export default function App() {
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [resendVerificationStatus, setResendVerificationStatus] = useState<string | null>(null);
+  const [resendVerificationToken, setResendVerificationToken] = useState<string | null>(null);
   useEffect(() => {
     fetch('/api/auth/me', { credentials: 'include' })
       .then(async res => {
@@ -137,6 +139,9 @@ export default function App() {
     });
     const data = await response.json().catch(() => ({}));
     setResendVerificationStatus(data.message || data.error || 'Revisa tu correo.');
+    if (typeof data.verification_token === 'string' && data.verification_token) {
+      setResendVerificationToken(data.verification_token);
+    }
   };
   if (isPublicSignup) {
     return <Suspense fallback={<div className="min-h-screen bg-slate-950" />}><SignupPage /></Suspense>;
@@ -167,8 +172,36 @@ export default function App() {
       </div>
     );
   }
+  const handleAuthenticatedLogin = async (user: StaffUser) => {
+    rememberUser(user);
+    if (publicPath === '' || publicPath === '/ingresar') {
+      if (user.role === 'admin') {
+        try {
+          const obRes = await fetch('/api/onboarding/status', { credentials: 'include' });
+          if (obRes.ok) {
+            const ob = (await obRes.json()) as { completed?: boolean; dismissed?: boolean };
+            if (!ob.completed && !ob.dismissed) {
+              window.history.replaceState({}, '', '/inicio');
+              setCurrentUser(user);
+              return;
+            }
+          }
+        } catch {
+          // Si falla la consulta, continúa hacia el panel principal.
+        }
+      }
+      if (publicPath === '/ingresar') {
+        window.history.replaceState({}, '', '/');
+      }
+    }
+    setCurrentUser(user);
+  };
+
   if (!currentUser) {
-    return <Suspense fallback={<div className="min-h-screen bg-slate-950" />}><LoginPage onLogin={user => { rememberUser(user); setCurrentUser(user); }} /></Suspense>;
+    if (publicPath === '') {
+      return <Suspense fallback={<div className="min-h-screen bg-white" />}><LandingPage /></Suspense>;
+    }
+    return <Suspense fallback={<div className="min-h-screen bg-[#F8FAFC]" />}><LoginPage onLogin={(user) => void handleAuthenticatedLogin(user)} /></Suspense>;
   }
   if (currentUser.must_change_password) {
     return (
@@ -181,31 +214,44 @@ export default function App() {
   }
   if (currentUser.email_verified === false) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center px-4">
-        <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+      <div
+        className="min-h-screen bg-[#F8FAFC] flex items-center justify-center px-4"
+        style={{ fontFamily: "'Lato', ui-sans-serif, system-ui, sans-serif" }}
+      >
+        <div className="w-full max-w-md rounded-xl bg-white border border-[#CBD5E1] p-6 sm:p-8 space-y-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-indigo-700">Verificación pendiente</p>
-            <h1 className="mt-2 text-2xl font-bold text-slate-900">Confirma tu correo para operar</h1>
-            <p className="mt-2 text-sm text-slate-600">
-              Enviamos un enlace de confirmación a <span className="font-semibold">{currentUser.email}</span>.
+            <h1 className="text-2xl font-black text-[#111827]">Confirma tu correo para operar</h1>
+            <p className="mt-2 text-sm text-[#374151]">
+              Enviamos un enlace de confirmación a <span className="font-bold text-[#111827]">{currentUser.email}</span>.
+            </p>
+            <p className="mt-1 text-xs text-[#475569]">
+              En modo local no se envían correos reales a Gmail/Outlook: haz clic en <strong>Reenviar correo de confirmación</strong> para obtener aquí el enlace directo.
             </p>
           </div>
           {resendVerificationStatus && (
-            <p role="status" className="rounded-xl bg-slate-100 p-3 text-xs font-medium text-slate-800">
+            <p role="status" className="rounded-lg bg-[#EAF3FB] border border-[#BBD6F2] p-3 text-xs font-bold text-[#111827]">
               {resendVerificationStatus}
             </p>
+          )}
+          {resendVerificationToken && (
+            <a
+              href={`/verificar-correo?token=${encodeURIComponent(resendVerificationToken)}`}
+              className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-[#F5C518] px-4 py-3 text-sm font-bold text-[#111827] hover:bg-[#E5B60D] transition-colors"
+            >
+              Confirmar correo ahora y entrar
+            </a>
           )}
           <button
             type="button"
             onClick={handleResendVerification}
-            className="min-h-11 w-full rounded-xl bg-slate-900 py-3 text-sm font-bold text-white hover:bg-slate-800"
+            className="min-h-11 w-full rounded-lg bg-[#2B6CB0] py-3 text-sm font-bold text-white hover:bg-[#245994] transition-colors"
           >
             Reenviar correo de confirmación
           </button>
           <button
             type="button"
             onClick={handleLogout}
-            className="min-h-11 w-full rounded-xl border border-slate-200 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50"
+            className="min-h-11 w-full rounded-lg border border-[#CBD5E1] py-3 text-sm font-bold text-[#111827] hover:bg-slate-50 transition-colors"
           >
             Cerrar sesión
           </button>
@@ -245,6 +291,7 @@ export default function App() {
               <Suspense fallback={<div className="p-8 text-sm font-bold text-slate-400">Cargando modulo...</div>}>
                 <Routes>
                   <Route path="/" element={<Dashboard user={currentUser} />} />
+                  <Route path="/ingresar" element={<Navigate to="/" replace />} />
                   <Route path="/inicio" element={currentUser.role === 'admin' ? <OnboardingPage /> : <Navigate to="/" />} />
                   <Route path="/operar" element={['admin', 'guard', 'cashier'].includes(currentUser.role) ? <OperatorPage /> : <Navigate to="/" />} />
                   <Route path="/clients" element={['admin', 'finance'].includes(currentUser.role) ? <ClientsPage /> : <Navigate to="/" />} />

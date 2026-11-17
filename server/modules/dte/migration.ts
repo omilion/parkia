@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import type { Db } from "../../db/engine/types";
+import { localDate } from "../../platform/timezone";
 
 /**
  * Tablas del modulo DTE (docs/PARKIA_PLAN_V2.md, seccion 3.3), version SQLite.
@@ -152,26 +153,33 @@ export function applyDteMigration(db: Database.Database) {
   `);
 }
 
+const MAX_FOLIO_ATTEMPTS = 5;
+
 /**
  * Toma el siguiente folio de forma atomica. Llamar dentro de una transaccion (db.transaction):
- * better-sqlite3 serializa las escrituras, asi que dos cobros simultaneos nunca reciben el mismo folio.
- * En PostgreSQL esto sera SELECT ... FOR UPDATE.
+ * usa la fecha local de Chile (America/Santiago) para vencimiento y reintenta ante conflicto optimista.
  */
-export async function takeNextFolio(db: Db, input: { tenantId: number; environment: string; dteType: number }) {
-  const caf = await db.prepare(`
-    SELECT id, next_folio, folio_to
-    FROM dte_cafs
-    WHERE tenant_id = ? AND environment = ? AND dte_type = ? AND status = 'active'
-      AND (expires_at IS NULL OR expires_at >= date('now'))
-    ORDER BY folio_from ASC
-    LIMIT 1
-  `).get(input.tenantId, input.environment, input.dteType) as { id: number; next_folio: number; folio_to: number } | undefined;
-  if (!caf) throw new Error(`No hay folios disponibles para documentos tipo ${input.dteType}: cargue un CAF`);
+export async function takeNextFolio(db: Db, input: { tenantId: number; environment: string; dteType: number; now?: Date }) {
+  const todayChile = localDate("America/Santiago", input.now ?? new Date());
 
-  const folio = caf.next_folio;
-  const exhausted = folio >= caf.folio_to;
-  const result = await db.prepare("UPDATE dte_cafs SET next_folio = ?, status = ? WHERE id = ? AND next_folio = ?")
-    .run(folio + 1, exhausted ? "exhausted" : "active", caf.id, folio);
-  if (result.changes !== 1) throw new Error("Conflicto al asignar folio: reintentar");
-  return { cafId: caf.id, folio, remaining: caf.folio_to - folio };
+  for (let attempt = 1; attempt <= MAX_FOLIO_ATTEMPTS; attempt += 1) {
+    const caf = await db.prepare(`
+      SELECT id, next_folio, folio_to
+      FROM dte_cafs
+      WHERE tenant_id = ? AND environment = ? AND dte_type = ? AND status = 'active'
+        AND (expires_at IS NULL OR expires_at >= ?)
+      ORDER BY folio_from ASC
+      LIMIT 1
+    `).get(input.tenantId, input.environment, input.dteType, todayChile) as { id: number; next_folio: number; folio_to: number } | undefined;
+    if (!caf) throw new Error(`No hay folios disponibles para documentos tipo ${input.dteType}: cargue un CAF`);
+
+    const folio = caf.next_folio;
+    const exhausted = folio >= caf.folio_to;
+    const result = await db.prepare("UPDATE dte_cafs SET next_folio = ?, status = ? WHERE id = ? AND next_folio = ?")
+      .run(folio + 1, exhausted ? "exhausted" : "active", caf.id, folio);
+    if (result.changes === 1) {
+      return { cafId: caf.id, folio, remaining: caf.folio_to - folio };
+    }
+  }
+  throw new Error("Conflicto al asignar folio: reintentar");
 }

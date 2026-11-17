@@ -10,7 +10,7 @@ test('recuperar la clave: pedir el enlace y elegir una clave nueva', async ({ pa
   // Desde la pantalla de ingreso (sin sesión).
   const visitor = await browser.newContext({ baseURL: 'http://127.0.0.1:4178', viewport: { width: 390, height: 844 } });
   const login = await visitor.newPage();
-  await login.goto('/');
+  await login.goto('/ingresar');
   await login.getByRole('button', { name: '¿Olvidaste tu clave?' }).click();
   await login.getByLabel('Email').fill(email);
   await login.getByRole('button', { name: 'Enviar enlace' }).click();

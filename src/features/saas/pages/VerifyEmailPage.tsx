@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { resendVerificationSchema } from '../../../../shared/schemas/saas';
 import { useApiMutation } from '../../../lib/useApiMutation';
 import { FieldError } from '../../../ui/FieldError';
+import { ParkiaBrandMark } from '../../public/ParkiaBrandMark';
 
 export default function VerifyEmailPage() {
   const verifyMutation = useApiMutation('VerifyEmailPage.tsx');
@@ -43,7 +44,7 @@ export default function VerifyEmailPage() {
           return;
         }
         setStatus('success');
-        setMessage('Tu correo quedó confirmado. Ya puedes operar tu estacionamiento.');
+        setMessage('Tu correo quedó confirmado y tu sesión ya está activa.');
       })
       .catch(() => {
         setStatus('error');
@@ -63,65 +64,92 @@ export default function VerifyEmailPage() {
   });
 
   return (
-    <div className="min-h-screen bg-slate-950 flex items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md rounded-2xl bg-white p-8 shadow-2xl space-y-5">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-indigo-700">Parkia SaaS</p>
-          <h1 className="mt-2 text-2xl font-bold text-slate-900">Confirmación de correo</h1>
+    <div
+      className="min-h-screen bg-[#F8FAFC] text-[#111827] flex flex-col"
+      style={{ fontFamily: "'Lato', ui-sans-serif, system-ui, sans-serif" }}
+    >
+      <header className="bg-white border-b border-[#E5E7EB]">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <ParkiaBrandMark size="sm" />
+          <a href="/ingresar" className="text-sm font-bold text-[#2B6CB0] hover:underline">
+            Iniciar sesión
+          </a>
         </div>
+      </header>
 
-        {status === 'loading' && (
-          <p role="status" className="text-sm text-slate-600">Validando enlace de confirmación...</p>
-        )}
-
-        {status === 'success' && (
-          <div className="space-y-4">
-            <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-900">
-              {message}
-            </div>
-            <a
-              href="/"
-              className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white hover:bg-slate-800"
-            >
-              Entrar a Parkia
-            </a>
+      <main className="flex-1 flex items-center justify-center px-4 py-10">
+        <div className="w-full max-w-md rounded-xl bg-white border border-[#CBD5E1] p-6 sm:p-8 space-y-5">
+          <div>
+            <h1 className="text-2xl font-black text-[#111827]">Confirmación de correo</h1>
+            <p className="mt-1 text-sm text-[#374151]">
+              Validamos tu dirección para habilitar el acceso a tu estacionamiento.
+            </p>
           </div>
-        )}
 
-        {(status === 'error' || status === 'missing') && (
-          <div className="space-y-4">
-            <div role="alert" className="rounded-xl border border-red-100 bg-red-50 p-4 text-sm font-semibold text-red-700">
-              {message}
-            </div>
-            <form onSubmit={handleResend} noValidate className="space-y-3">
-              <label htmlFor="resend-email" className="block text-xs font-bold uppercase tracking-wider text-slate-700">
-                Solicitar nuevo enlace
-              </label>
-              <input
-                id="resend-email"
-                type="email"
-                {...form.register('email')}
-                placeholder="tu@correo.cl"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900"
-              />
-              <FieldError error={form.formState.errors.email} />
-              <button
-                type="submit"
-                disabled={form.formState.isSubmitting}
-                className="min-h-11 w-full rounded-xl bg-slate-900 py-3 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+          {status === 'loading' && (
+            <p role="status" className="text-sm font-medium text-[#374151]">
+              Validando enlace de confirmación...
+            </p>
+          )}
+
+          {status === 'success' && (
+            <div className="space-y-4">
+              <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm font-bold text-emerald-900">
+                {message}
+              </div>
+              <p className="text-sm text-[#374151]">
+                En el siguiente paso podrás configurar tu sucursal, cargar plazas, definir tu tarifa y emitir un ticket de prueba.
+              </p>
+              <a
+                href="/inicio"
+                className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-[#F5C518] px-4 py-3 text-sm font-bold text-[#111827] hover:bg-[#E5B60D] transition-colors"
               >
-                Reenviar confirmación
-              </button>
-              {resendInfo && (
-                <p role="status" className="text-xs font-medium text-slate-700">{resendInfo}</p>
-              )}
-            </form>
-            <a href="/" className="block text-center text-sm font-bold text-indigo-700 hover:underline">
-              Volver al ingreso
-            </a>
-          </div>
-        )}
-      </div>
+                Configurar mi estacionamiento
+              </a>
+              <a
+                href="/"
+                className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-[#CBD5E1] bg-white px-4 py-2.5 text-sm font-bold text-[#111827] hover:bg-[#F8FAFC] transition-colors"
+              >
+                Ir directo al panel de control
+              </a>
+            </div>
+          )}
+
+          {(status === 'error' || status === 'missing') && (
+            <div className="space-y-4">
+              <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700">
+                {message}
+              </div>
+              <form onSubmit={handleResend} noValidate className="space-y-3">
+                <label htmlFor="resend-email" className="block text-xs font-bold text-[#111827]">
+                  Solicitar nuevo enlace
+                </label>
+                <input
+                  id="resend-email"
+                  type="email"
+                  {...form.register('email')}
+                  placeholder="tu@correo.cl"
+                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#111827] focus:outline-none focus:border-[#2B6CB0]"
+                />
+                <FieldError error={form.formState.errors.email} />
+                <button
+                  type="submit"
+                  disabled={form.formState.isSubmitting}
+                  className="min-h-11 w-full rounded-lg bg-[#2B6CB0] py-3 text-sm font-bold text-white hover:bg-[#245994] disabled:opacity-50 transition-colors"
+                >
+                  Reenviar confirmación
+                </button>
+                {resendInfo && (
+                  <p role="status" className="text-xs font-medium text-[#374151]">{resendInfo}</p>
+                )}
+              </form>
+              <a href="/ingresar" className="block text-center text-sm font-bold text-[#2B6CB0] hover:underline">
+                Volver al ingreso
+              </a>
+            </div>
+          )}
+        </div>
+      </main>
     </div>
   );
 }

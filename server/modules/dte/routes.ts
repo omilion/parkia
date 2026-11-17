@@ -98,6 +98,20 @@ export function registerDteRoutes(app: Express) {
     } catch (error) { fail(res, error); }
   });
 
+  app.post("/api/dte/caf/:id/void", admin, async (req, res) => {
+    const cafId = Number(req.params.id);
+    if (!Number.isInteger(cafId) || cafId <= 0) {
+      res.status(400).json({ error: "ID de CAF inválido", code: "INVALID_ID" });
+      return;
+    }
+    try {
+      const tenantId = await getTenantIdFromRequest(req);
+      const caf = await dteService.voidCaf(tenantId, cafId, await staffId(req));
+      await recordAuditEvent(req, { action: "dte.caf_voided", entityType: "dte_caf", entityId: cafId, metadata: caf });
+      res.json({ caf, onboarding: await dteService.getOnboarding(tenantId) });
+    } catch (error) { fail(res, error); }
+  });
+
   app.post("/api/dte/test-connection", admin, async (req, res) => {
     try {
       const tenantId = await getTenantIdFromRequest(req);

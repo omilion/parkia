@@ -55,6 +55,25 @@ export function CafStep({ onboarding, onChanged }: { onboarding: DteOnboarding; 
           { key: 'range', label: 'Rango', render: caf => `${caf.folio_from} al ${caf.folio_to}` },
           { key: 'remaining', label: 'Disponibles', render: caf => <span className={caf.remaining <= 20 ? 'font-bold text-amber-800' : ''}>{caf.remaining}</span> },
           { key: 'auth', label: 'Autorizado', render: caf => formatDate(caf.authorized_at) },
+          {
+            key: 'actions',
+            label: 'Acción',
+            render: caf => caf.status === 'voided'
+              ? <Badge tone="neutral">Anulado</Badge>
+              : (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={async () => {
+                    await api.json(`/api/dte/caf/${caf.id}/void`, { method: 'POST' });
+                    onChanged();
+                  }}
+                >
+                  Anular
+                </Button>
+              ),
+          },
         ]}
       />
     </div>
