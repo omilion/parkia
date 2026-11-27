@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { PLAN_CATALOG } from "../../../shared/plans";
 import path from "node:path";
 import type { ConnectionProvider } from "./postgres";
 
@@ -74,15 +75,22 @@ export async function bootstrapPostgres(provider: ConnectionProvider, options: {
 }
 
 async function seedPostgresBaseData(connection: { query: (text: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> }) {
-  await connection.query(`
-    INSERT INTO plans (code, name, max_branches, max_spaces, max_users, monthly_ticket_limit, price_clp)
-    SELECT * FROM (VALUES
-      ('starter', 'Starter', 1, 40, 3, 5000, 29900),
-      ('pro', 'Pro', 3, 150, 15, 20000, 79900),
-      ('business', 'Business', NULL::integer, NULL::integer, NULL::integer, NULL::integer, 149900)
-    ) AS v(code, name, max_branches, max_spaces, max_users, monthly_ticket_limit, price_clp)
-    WHERE NOT EXISTS (SELECT 1 FROM plans)
-  `);
+  // Planes desde el catalogo compartido (shared/plans.ts), con su precio en UF.
+  const hasPlans = (await connection.query("SELECT 1 FROM plans LIMIT 1")).rows.length > 0;
+  if (!hasPlans) {
+    for (const plan of PLAN_CATALOG) {
+      await connection.query(
+        `INSERT INTO plans (code, name, max_branches, max_spaces, max_users, monthly_ticket_limit, price_clp, price_uf_centis)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [plan.code, plan.name, plan.maxBranches, plan.maxSpaces, plan.maxUsers, plan.monthlyTicketLimit, plan.priceClp, plan.priceUfCentis],
+      );
+    }
+  }
+  // Bases creadas antes quedaron con price_uf_centis = 0 (la migracion solo agrego la columna) y se cobraban en pesos.
+  // Solo se completa lo que esta en 0: un precio ya fijado por la plataforma no se toca.
+  for (const plan of PLAN_CATALOG) {
+    await connection.query("UPDATE plans SET price_uf_centis = $1 WHERE code = $2 AND price_uf_centis = 0", [plan.priceUfCentis, plan.code]);
+  }
   await connection.query(`INSERT INTO tenants (name, rut, status) SELECT 'Parkia SpA', '76.000.000-1', 'active' WHERE NOT EXISTS (SELECT 1 FROM tenants)`);
   const tenant = (await connection.query("SELECT id FROM tenants ORDER BY id ASC LIMIT 1")).rows[0];
   const tenantId = Number(tenant.id);

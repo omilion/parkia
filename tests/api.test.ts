@@ -466,6 +466,7 @@ test("records applied database migrations", async () => {
     "081_phase7_notifications",
     "082_phase7_portal",
     "083_phase7_reservations_reajuste",
+    "084_plan_uf_prices",
   ]);
 });
 

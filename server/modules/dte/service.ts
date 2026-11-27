@@ -265,11 +265,16 @@ export function createDteService(deps: DteServiceDeps) {
       if (!settings.rut_emisor) throw new DteServiceError("Primero completa los datos del emisor: el CAF debe corresponder a su RUT", "NO_EMISOR");
       const caf = parseCaf(input.content, { rutEmisor: settings.rut_emisor });
 
+      // El SII nunca autoriza dos veces un mismo folio: un rango que se traslapa con uno ya cargado (aunque este anulado)
+      // solo puede ser un archivo reutilizado. Aceptarlo volveria a ofrecer folios ya usados y la emision quedaria trabada.
       const overlap = await db.prepare(`
-        SELECT folio_from, folio_to FROM dte_cafs
-        WHERE tenant_id = ? AND environment = ? AND dte_type = ? AND status != 'voided' AND folio_from <= ? AND folio_to >= ?
-      `).get(tenantId, caf.environment, caf.type, caf.folioTo, caf.folioFrom) as { folio_from: number; folio_to: number } | undefined;
-      if (overlap) throw new DteServiceError(`Este CAF se traslapa con el rango ${overlap.folio_from}-${overlap.folio_to} ya cargado`, "CAF_OVERLAP");
+        SELECT folio_from, folio_to, status FROM dte_cafs
+        WHERE tenant_id = ? AND environment = ? AND dte_type = ? AND folio_from <= ? AND folio_to >= ?
+      `).get(tenantId, caf.environment, caf.type, caf.folioTo, caf.folioFrom) as { folio_from: number; folio_to: number; status: string } | undefined;
+      if (overlap) {
+        const anulado = overlap.status === "voided" ? " (anulado)" : "";
+        throw new DteServiceError(`Este CAF se traslapa con el rango ${overlap.folio_from}-${overlap.folio_to}${anulado} ya cargado. Descarga del SII un CAF con folios nuevos`, "CAF_OVERLAP");
+      }
 
       await db.prepare(`
         INSERT INTO dte_cafs (tenant_id, environment, dte_type, folio_from, folio_to, next_folio, caf_xml_encrypted, authorized_at, expires_at, uploaded_by_staff_id)

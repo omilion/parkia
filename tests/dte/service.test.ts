@@ -378,7 +378,7 @@ test("facturas de contrato: la respuesta del SII se refleja en la fila de factur
   }
 });
 
-test("voidCaf: anula un CAF activo, rechaza doble anulacion y permite recargar un rango", async () => {
+test("voidCaf: anula un CAF activo, rechaza doble anulacion y nunca permite reutilizar sus folios", async () => {
   const ctx = await setup();
   await configure(ctx);
   const cafs = await ctx.service.listCafs(1);
@@ -392,9 +392,34 @@ test("voidCaf: anula un CAF activo, rechaza doble anulacion y permite recargar u
     (error: unknown) => error instanceof DteServiceError && error.code === "CAF_ALREADY_VOIDED",
   );
 
-  // Al estar anulado, ya no bloquea cargar un nuevo CAF que se traslape con ese rango.
-  const reuploaded = await ctx.service.uploadCaf(1, { content: createTestCaf({ type: 39, from: 50, to: 150 }) });
-  assert.equal(reuploaded.folioFrom, 50);
+  // Un rango que se traslapa con el anulado se rechaza: serian folios ya autorizados (y quizas usados).
+  await assert.rejects(
+    async () => await ctx.service.uploadCaf(1, { content: createTestCaf({ type: 39, from: 2, to: 60 }) }),
+    (error: unknown) => error instanceof DteServiceError && error.code === "CAF_OVERLAP" && /anulado/.test(error.message),
+  );
+  // Un CAF con folios nuevos si se acepta.
+  const fresh = await ctx.service.uploadCaf(1, { content: createTestCaf({ type: 39, from: 51, to: 150 }) });
+  assert.equal(fresh.folioFrom, 51);
+});
+
+test("anular un CAF a medio usar y cargar uno nuevo: la emision sigue con folios nuevos, nunca repite", async () => {
+  const ctx = await setup();
+  await configure(ctx);
+  const emitir = async (id: string) =>
+    (await ctx.service.issueDocument(1, { dteType: 39, items: [{ nombre: "Estacionamiento", monto: 1190 }], source: { type: "ticket", id } })).document.folio;
+  const antes = [await emitir("A1"), await emitir("A2"), await emitir("A3")];
+  assert.deepEqual(antes, [1, 2, 3]);
+
+  const [usado] = await ctx.service.listCafs(1);
+  await ctx.service.voidCaf(1, usado.id);
+  // Sin CAF vigente no se emite (y no se reutiliza nada del anulado).
+  await assert.rejects(async () => await emitir("B0"));
+  // Reutilizar el rango (o parte de el) esta prohibido.
+  await assert.rejects(async () => await ctx.service.uploadCaf(1, { content: createTestCaf({ type: 39, from: 2, to: 60 }) }));
+
+  await ctx.service.uploadCaf(1, { content: createTestCaf({ type: 39, from: 51, to: 90 }) });
+  const despues = [await emitir("B1"), await emitir("B2")];
+  assert.deepEqual(despues, [51, 52], "la emision continua con los folios nuevos");
 });
 
 test("takeNextFolio: respeta vencimiento en America/Santiago y reintenta ante conflicto optimista", async () => {

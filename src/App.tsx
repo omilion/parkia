@@ -225,13 +225,17 @@ export default function App() {
               Enviamos un enlace de confirmación a <span className="font-bold text-[#111827]">{currentUser.email}</span>.
             </p>
             <p className="mt-1 text-xs text-[#475569]">
-              En modo local no se envían correos reales a Gmail/Outlook: haz clic en <strong>Reenviar correo de confirmación</strong> para obtener aquí el enlace directo.
+              ¿No llegó? Revisa la carpeta de spam o pide que te lo enviemos de nuevo.
             </p>
           </div>
           {resendVerificationStatus && (
             <p role="status" className="rounded-lg bg-[#EAF3FB] border border-[#BBD6F2] p-3 text-xs font-bold text-[#111827]">
               {resendVerificationStatus}
             </p>
+          )}
+          {resendVerificationToken && (
+            // El servidor solo entrega este enlace en un ambiente de prueba sin correo real (nunca en produccion).
+            <p className="text-xs text-[#475569]">Ambiente de prueba: no se envían correos reales. Usa este enlace directo.</p>
           )}
           {resendVerificationToken && (
             <a

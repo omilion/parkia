@@ -91,6 +91,8 @@ Cada uno se activa con sus variables; sin ellas el sistema funciona pero esa cap
 
 - **SII:** prueba real contra Maullin y certificacion; notas de credito y debito desde la interfaz; libros y reporte diario de boletas (RCOF), por confirmar si el SII lo exige para boletas.
 - **Suscripcion:** falta el adaptador real de Transbank Oneclick (hoy solo simulador, bloqueado en produccion).
+- **Registro:** al dueño que se registra se le guarda como RUT personal el RUT de la empresa (el formulario no pide el suyo). Decidir si se pide el RUT del dueño; hoy impide que una persona sea dueña de dos empresas registradas por separado.
+- **Landing:** dice "en certificación" para la boleta electrónica. Quitarlo cuando el set de pruebas sea aceptado en Maullín.
 - **Pagos:** Webpay no se ha probado contra el ambiente de integracion real de Transbank; falta el cobro presencial con POS (Mercado Pago o Transbank), Oneclick para cuotas de abonados, reembolsos manuales y cobrar el exceso despues del plazo de salida.
 - **Operador:** la impresion termica nunca se probo con una impresora fisica; la lectura de patente por camara espera la API de dispositivos (camara LPR).
 - **Respaldos:** la copia al bucket usa la CLI `aws`, probada solo con un doble; hacer una subida real antes de depender de ella.

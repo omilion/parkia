@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { describePlanLimits, formatPlanUf, PLAN_CATALOG } from "../../../shared/plans";
 import { ArrowRight, Building2, Check, FileCheck2, MapPin, ShieldCheck, Smartphone } from "lucide-react";
 import { ParkiaBrandMark } from "./ParkiaBrandMark";
 
@@ -35,53 +36,21 @@ const SCREENSHOTS = [
     label: "Boletas y SII",
     title: "Facturación electrónica directa sin intermediarios",
     description:
-      "Cada empresa carga su certificado digital (.pfx) y sus folios CAF cifrados. Parkia arma el sobre DTE, lo firma y emite boletas y facturas directo ante el SII.",
+      "Cada empresa carga su certificado digital (.pfx) y sus folios CAF, que se guardan cifrados. Parkia arma el sobre DTE y lo firma para enviarlo directo al SII. Integración en proceso de certificación ante el SII.",
     src: "/screenshots/dte.png",
     alt: "Asistente de facturación electrónica SII en Parkia",
   },
 ] as const;
 
-const PLANS = [
-  {
-    code: "starter",
-    name: "Starter",
-    priceUf: "1,0 UF",
-    description: "Para estacionamientos independientes con una operación centralizada.",
-    limits: [
-      "1 sucursal",
-      "Hasta 40 plazas",
-      "Hasta 3 usuarios",
-      "5.000 tickets al mes",
-    ],
-    highlighted: false,
-  },
-  {
-    code: "pro",
-    name: "Pro",
-    priceUf: "2,5 UF",
-    description: "Para operadores con varias ubicaciones y cobranza recurrente.",
-    limits: [
-      "Hasta 3 sucursales",
-      "Hasta 150 plazas",
-      "Hasta 15 usuarios",
-      "20.000 tickets al mes",
-    ],
-    highlighted: true,
-  },
-  {
-    code: "business",
-    name: "Business",
-    priceUf: "5,0 UF",
-    description: "Para redes de estacionamientos y concesionarias de alto flujo.",
-    limits: [
-      "Sucursales ilimitadas",
-      "Plazas ilimitadas",
-      "Usuarios ilimitados",
-      "Tickets ilimitados",
-    ],
-    highlighted: false,
-  },
-] as const;
+// Precios y limites salen del catalogo compartido: lo que se publica es lo que se cobra (shared/plans.ts).
+const PLANS = PLAN_CATALOG.map((plan) => ({
+  code: plan.code,
+  name: plan.name,
+  priceUf: formatPlanUf(plan.priceUfCentis),
+  description: plan.description,
+  limits: describePlanLimits(plan),
+  highlighted: plan.code === "pro",
+}));
 
 export default function LandingPage() {
   const [activeShotId, setActiveShotId] = useState<(typeof SCREENSHOTS)[number]["id"]>("dashboard");
@@ -94,7 +63,7 @@ export default function LandingPage() {
     >
       {/* Franja superior informativa limpia en azul claro suave */}
       <div className="bg-[#EAF3FB] border-b border-[#D2E4F5] px-4 py-2 text-center text-sm font-bold text-[#111827]">
-        Prueba gratuita de 15 días para nuevos estacionamientos · Planes en UF · Facturación SII incluida
+        Prueba gratuita de 15 días para nuevos estacionamientos · Planes en UF · Boleta electrónica SII en certificación
       </div>
 
       {/* Navegación principal */}
@@ -144,7 +113,7 @@ export default function LandingPage() {
               </h1>
 
               <p className="text-lg text-[#374151] leading-relaxed">
-                Parkia ordena las entradas en portería, los contratos mensuales, la cobranza por transferencia y la emisión de boletas electrónicas ante el SII en un solo sistema.
+                Parkia ordena las entradas en portería, los contratos mensuales, la cobranza por transferencia y la boleta electrónica (en certificación ante el SII) en un solo sistema.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -216,7 +185,7 @@ export default function LandingPage() {
                 </div>
                 <h3 className="text-xl font-black text-[#111827]">Facturación directa SII</h3>
                 <p className="text-sm text-[#374151] leading-relaxed">
-                  Sube tu certificado digital (.pfx) y tus archivos CAF. Emitimos boletas al cobrar y enviamos sobres firmados directo al SII sin pagar integradores aparte.
+                  Sube tu certificado digital (.pfx) y tus archivos CAF: Parkia firma tus boletas al cobrar y las envía directo al SII, sin integradores aparte. La integración está en proceso de certificación ante el SII.
                 </p>
               </article>
 

@@ -44,6 +44,13 @@ Reglas (`server/modules/saas/billing.ts`, `billingPeriod.ts`):
 - Todo cobro o pago registrado por una persona queda en la bitácora de la empresa (`platform.subscription_charge`, `platform.subscription_manual_payment`).
 - La factura la emite la empresa de Parkia (`PARKIA_PLATFORM_BILLING_TENANT_ID`), con su propio certificado y folios.
 
+### Precios de los planes
+Los precios y límites viven en **un solo lugar**: `shared/plans.ts`. De ahí salen la landing, el registro y la carga inicial de PostgreSQL, y `tests/plans/catalog.test.ts` comprueba en cada motor que la base tenga exactamente esos valores. Así lo publicado y lo cobrado no pueden volver a separarse.
+
+Hasta el 17-nov-2026 no coincidían: en PostgreSQL ningún plan tenía precio en UF (la migración solo agregaba la columna) y en SQLite Business quedaba en 0 (la migración usaba el código inexistente `enterprise`), así que se cobraba el precio en pesos ($29.900 / $79.900 / $149.900) en vez de 1 / 2,5 / 5 UF. Lo corrige la migración `084_plan_uf_prices` (SQLite) y la carga de PostgreSQL al arrancar. En ambos casos solo se completa lo que está en 0; un precio fijado a mano no se toca.
+
+Cambiar un precio en `shared/plans.ts` **no** cambia el de una base existente: es una decisión comercial y se hace con una migración explícita (y avisando a los clientes).
+
 ### Pasarela de tarjeta (Oneclick): estado real
 
 **No existe todavía un adaptador real de Transbank Oneclick.** Lo que hay es una pasarela **simulada** que aprueba todo con códigos inventados; sirve para desarrollo y demostraciones.

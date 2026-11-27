@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatPlanUf, PLAN_CATALOG, PLAN_CODES, shortPlanDetail, type PlanCode } from '../../../../shared/plans';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { selfServeSignupSchema, type SelfServeSignupValues } from '../../../../shared/schemas/saas';
@@ -6,16 +7,17 @@ import { useApiMutation } from '../../../lib/useApiMutation';
 import { FieldError } from '../../../ui/FieldError';
 import { ParkiaBrandMark } from '../../public/ParkiaBrandMark';
 
-const SIGNUP_PLANS = [
-  { code: 'starter' as const, name: 'Starter', price: '1,0 UF/mes', detail: '1 sucursal · 40 plazas' },
-  { code: 'pro' as const, name: 'Pro', price: '2,5 UF/mes', detail: '3 sucursales · 150 plazas' },
-  { code: 'business' as const, name: 'Business', price: '5,0 UF/mes', detail: 'Ilimitado' },
-];
+// Precios desde el catalogo compartido (shared/plans.ts): los mismos que se cobran.
+const SIGNUP_PLANS = PLAN_CATALOG.map(plan => ({
+  code: plan.code,
+  name: plan.name,
+  price: `${formatPlanUf(plan.priceUfCentis)}/mes`,
+  detail: shortPlanDetail(plan),
+}));
 
-function resolveInitialPlan(): 'starter' | 'pro' | 'business' {
+function resolveInitialPlan(): PlanCode {
   const raw = new URLSearchParams(window.location.search).get('plan')?.trim().toLowerCase();
-  if (raw === 'pro' || raw === 'business' || raw === 'starter') return raw;
-  return 'starter';
+  return (PLAN_CODES as string[]).includes(raw ?? '') ? (raw as PlanCode) : 'starter';
 }
 
 const inputClass =

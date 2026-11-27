@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Badge, Button, DataView, Field, Input } from '../../../ui';
+import { Badge, Button, DataView, Dialog, Field, Input } from '../../../ui';
 import { useApiMutation } from '../../../lib/useApiMutation';
 import { cafUploadSchema } from '../../../../shared/schemas/dte';
 import { DTE_TYPE_NAMES, formatDate, JSON_HEADERS, readFileAsText, type DteOnboarding } from '../dteShared';
@@ -15,6 +15,21 @@ export function CafStep({ onboarding, onChanged }: { onboarding: DteOnboarding; 
   // El único dato es el archivo; su contenido se valida con la regla compartida después de leerlo.
   const form = useForm();
   const ambiente = onboarding.environment === 'produccion' ? 'producción' : 'certificación';
+  // Anular es irreversible y, si es el único rango vigente, detiene la emisión de boletas: se confirma siempre.
+  const [toVoid, setToVoid] = useState<CafRow | null>(null);
+  const [voidError, setVoidError] = useState('');
+  const confirmVoid = async () => {
+    if (!toVoid) return;
+    setVoidError('');
+    try {
+      await api.json(`/api/dte/caf/${toVoid.id}/void`, { method: 'POST' });
+      setToVoid(null);
+      onChanged();
+    } catch (error) {
+      setVoidError(error instanceof Error ? error.message : 'No se pudo anular el CAF');
+    }
+  };
+  const activeOfType = (caf: CafRow) => onboarding.cafs.filter(item => item.dte_type === caf.dte_type && item.environment === caf.environment && item.status === 'active' && item.id !== caf.id).length;
 
   return (
     <div className="space-y-5">
@@ -65,10 +80,8 @@ export function CafStep({ onboarding, onChanged }: { onboarding: DteOnboarding; 
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={async () => {
-                    await api.json(`/api/dte/caf/${caf.id}/void`, { method: 'POST' });
-                    onChanged();
-                  }}
+                  aria-label={`Anular folios ${caf.folio_from} a ${caf.folio_to}`}
+                  onClick={() => { setVoidError(''); setToVoid(caf); }}
                 >
                   Anular
                 </Button>
@@ -76,6 +89,30 @@ export function CafStep({ onboarding, onChanged }: { onboarding: DteOnboarding; 
           },
         ]}
       />
+
+      <Dialog open={toVoid !== null} onClose={() => setToVoid(null)} title="Anular folios">
+        {toVoid && (
+          <div className="space-y-4">
+            {voidError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800">{voidError}</p>}
+            <p className="text-sm text-slate-700">
+              Vas a anular los folios <strong>{toVoid.folio_from} a {toVoid.folio_to}</strong> de {DTE_TYPE_NAMES[toVoid.dte_type] ?? `tipo ${toVoid.dte_type}`} ({toVoid.environment === 'produccion' ? 'producción' : 'certificación'}).
+              Parkia dejará de usarlos y no se podrán volver a cargar. Esta acción no se puede deshacer.
+            </p>
+            {activeOfType(toVoid) === 0 && (
+              <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">
+                Es el único rango vigente de este tipo: hasta que cargues un CAF nuevo no se emitirán documentos.
+              </p>
+            )}
+            <p className="text-sm text-slate-700">
+              Anular aquí no avisa al SII. Si los folios no se usarán, anúlalos también en el sitio del SII.
+            </p>
+            <div className="flex gap-2">
+              <Button variant="secondary" fullWidth onClick={() => setToVoid(null)}>Cancelar</Button>
+              <Button variant="danger" fullWidth loading={api.isPending} onClick={() => { void confirmVoid(); }}>Anular folios</Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }
