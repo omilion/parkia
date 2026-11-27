@@ -1819,7 +1819,34 @@ export const contractAdjustments = pgTable(
   ],
 );
 
+export const dteAssistedRequests = pgTable(
+  "dte_assisted_requests",
+  {
+    id: serial("id").primaryKey(),
+    tenantId: integer("tenant_id").notNull().references(() => tenants.id),
+    status: text("status").default("requested").notNull(), // ver shared/dteAssisted.ts
+    mandateVersion: text("mandate_version").notNull(),
+    mandateAcceptedAt: timestamp("mandate_accepted_at", { withTimezone: true }).defaultNow().notNull(),
+    mandateAcceptedByStaffId: integer("mandate_accepted_by_staff_id").references(() => staff.id),
+    mandateIp: text("mandate_ip"),
+    contactName: text("contact_name").notNull(),
+    contactPhone: text("contact_phone").notNull(),
+    notes: text("notes"),
+    clientMessage: text("client_message"),
+    internalNotes: text("internal_notes"),
+    updatedByStaffId: integer("updated_by_staff_id").references(() => staff.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("idx_dte_assisted_requests_tenant").on(t.tenantId, t.createdAt),
+    index("idx_dte_assisted_requests_status").on(t.status),
+  ],
+);
+
 export const TENANT_SCOPED_TABLES = [
+  "dte_assisted_requests",
   "tenant_settings",
   "branches",
   "clients",

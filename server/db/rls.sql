@@ -80,7 +80,8 @@ DECLARE
     'portal_magic_links',
     'portal_sessions',
     'reservations',
-    'contract_adjustments'
+    'contract_adjustments',
+    'dte_assisted_requests'
   ];
 BEGIN
   FOREACH tbl IN ARRAY tenant_tables LOOP

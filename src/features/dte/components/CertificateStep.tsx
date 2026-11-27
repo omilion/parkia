@@ -6,6 +6,7 @@ import { Badge, Button, Field, Input } from '../../../ui';
 import { useApiMutation } from '../../../lib/useApiMutation';
 import { certificateFormSchema } from '../../../../shared/schemas/dte';
 import { formatDate, JSON_HEADERS, readFileAsBase64, type DteOnboarding } from '../dteShared';
+import { CertificateGuide } from './CertificateGuide';
 
 /** Paso 2: certificado digital de la empresa. Se guarda cifrado y nunca vuelve a mostrarse. */
 export function CertificateStep({ onboarding, onChanged }: { onboarding: DteOnboarding; onChanged: () => void }) {
@@ -19,6 +20,8 @@ export function CertificateStep({ onboarding, onChanged }: { onboarding: DteOnbo
 
   return (
     <div className="space-y-5">
+      {/* Sin certificado, la guía se abre sola: es lo primero que la empresa necesita. */}
+      <CertificateGuide open={!certificate} />
       {certificate && (
         <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
           <div className="flex flex-wrap items-center gap-2">

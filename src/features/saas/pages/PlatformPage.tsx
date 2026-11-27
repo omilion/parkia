@@ -9,6 +9,7 @@ import { useApiMutation } from '../../../lib/useApiMutation';
 import { FieldError } from '../../../ui/FieldError';
 import { LoadingState } from '../../../ui';
 import { PlatformBillingActions, type TenantBilling } from './PlatformBillingActions';
+import { PlatformDteAssisted } from './PlatformDteAssisted';
 
 type PlatformTenantItem = {
   id: number;
@@ -156,6 +157,15 @@ export default function PlatformPage({ onRefreshAuth }: { onRefreshAuth?: () => 
           {actionNotice}
         </div>
       )}
+
+      <PlatformDteAssisted
+        onSupport={(tenantId) => {
+          const tenant = tenants.find((item) => item.id === tenantId);
+          if (!tenant) return;
+          setActionError(null);
+          setSelectedTenant(tenant);
+        }}
+      />
 
       <div className="space-y-4">
         {tenants.map((tenant) => (

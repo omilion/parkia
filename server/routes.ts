@@ -18,6 +18,7 @@ import { registerTenantRoutes } from "./routes/tenant";
 import { registerVisitorsRoutes } from "./routes/visitors";
 import { requireTenantContext, requireUsableTenantSubscription } from "./tenant";
 import { registerDteRoutes } from "./modules/dte/routes";
+import { registerAssistedPlatformRoutes, registerAssistedRoutes } from "./modules/dte/assisted";
 import { registerPaymentGatewayRoutes, registerPublicPaymentRoutes } from "./modules/payments/routes";
 import { registerOperatorRoutes } from "./modules/operator/routes";
 import { registerDeviceAdminRoutes, registerDevicePublicRoutes } from "./modules/phase7/devices";
@@ -43,6 +44,7 @@ export function registerApiRoutes(app: Express) {
   app.use("/api", requireAuth);
   registerTenantRoutes(app);
   registerPlatformRoutes(app);
+  registerAssistedPlatformRoutes(app);
   app.use("/api", requireTenantContext);
   registerSubscriptionBillingRoutes(app);
   app.use("/api", requireUsableTenantSubscription);
@@ -60,6 +62,7 @@ export function registerApiRoutes(app: Express) {
   registerDocumentsRoutes(app);
   registerTasksRoutes(app);
   registerDteRoutes(app);
+  registerAssistedRoutes(app);
   registerPricingRoutes(app);
   registerPaymentGatewayRoutes(app);
   registerOperatorRoutes(app);

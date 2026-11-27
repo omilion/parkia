@@ -177,7 +177,7 @@ export function sendPlanLimitError(res: Response, error: unknown) {
   return true;
 }
 
-function getPlatformAdminEmails() {
+export function getPlatformAdminEmails() {
   return (process.env.PARKIA_PLATFORM_ADMINS || "")
     .split(",")
     .map((email) => email.trim().toLowerCase())

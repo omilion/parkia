@@ -2301,4 +2301,34 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    id: "085_dte_assisted_requests",
+    up: (db) => {
+      // Certificacion SII asistida (docs/CERTIFICACION_ASISTIDA.md): la empresa autoriza a Parkia (mandato con version)
+      // y el equipo de Parkia lleva la certificacion. Una fila por solicitud; solo una abierta por empresa.
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS dte_assisted_requests (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          tenant_id INTEGER NOT NULL REFERENCES tenants(id),
+          status TEXT NOT NULL DEFAULT 'requested'
+            CHECK(status IN ('requested', 'in_progress', 'waiting_client', 'ready_for_production', 'done', 'cancelled')),
+          mandate_version TEXT NOT NULL,
+          mandate_accepted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          mandate_accepted_by_staff_id INTEGER REFERENCES staff(id),
+          mandate_ip TEXT,
+          contact_name TEXT NOT NULL,
+          contact_phone TEXT NOT NULL,
+          notes TEXT,
+          client_message TEXT,
+          internal_notes TEXT,
+          updated_by_staff_id INTEGER REFERENCES staff(id),
+          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          closed_at DATETIME
+        );
+        CREATE INDEX IF NOT EXISTS idx_dte_assisted_requests_tenant ON dte_assisted_requests(tenant_id, created_at);
+        CREATE INDEX IF NOT EXISTS idx_dte_assisted_requests_status ON dte_assisted_requests(status);
+      `);
+    },
+  },
 ];

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ASSISTED_STATUSES } from '../dteAssisted';
 import { validateRut } from '../rut';
 import { dateString, optionalText, requiredText } from './common';
 
@@ -77,3 +78,30 @@ export const certificationSetSchema = z.object({
   cases: z.array(certificationCaseSchema).min(1).max(50).optional(),
 });
 export type CertificationSetValues = z.output<typeof certificationSetSchema>;
+
+// ---------------------------------------------------------------- certificación asistida
+/** La empresa pide que Parkia haga su certificación. Debe aceptar el mandato vigente (se compara la versión). */
+export const assistedRequestSchema = z.object({
+  accept_mandate: z.literal(true, { error: 'Debes aceptar la autorización para continuar' }),
+  mandate_version: z.string().trim().min(1),
+  contact_name: z.string().trim().min(2, 'Indica quién será el contacto').max(120),
+  contact_phone: z.string().trim().min(6, 'Indica un teléfono de contacto').max(40),
+  notes: z.string().trim().max(1000).optional().or(z.literal('')),
+});
+export type AssistedRequestValues = z.output<typeof assistedRequestSchema>;
+/** En pantalla la versión no se escribe: la agrega el código al enviar, con la del texto que se mostró. */
+export const assistedRequestFormSchema = assistedRequestSchema.omit({ mandate_version: true });
+export type AssistedRequestFormValues = z.output<typeof assistedRequestFormSchema>;
+
+/** El equipo de Parkia mueve la solicitud y deja un mensaje para la empresa. */
+export const assistedUpdateSchema = z.object({
+  status: z.enum(ASSISTED_STATUSES),
+  client_message: z.string().trim().max(1000).optional().or(z.literal('')),
+  internal_notes: z.string().trim().max(2000).optional().or(z.literal('')),
+});
+export type AssistedUpdateValues = z.output<typeof assistedUpdateSchema>;
+
+/** Para descargar el certificado hay que decir para qué (queda en la bitácora de la empresa). */
+export const assistedCertificateExportSchema = z.object({
+  reason: z.string().trim().min(5, 'Indica para qué lo necesitas').max(300),
+});

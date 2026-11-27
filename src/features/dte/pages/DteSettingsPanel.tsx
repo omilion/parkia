@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Check, ChevronDown } from 'lucide-react';
 import { Badge, LoadingState } from '../../../ui';
 import { cn } from '../../../lib/utils';
+import { AssistedCertificationCard } from '../components/AssistedCertificationCard';
 import { CafStep } from '../components/CafStep';
 import { CertificateStep } from '../components/CertificateStep';
 import { CertificationStep } from '../components/CertificationStep';
@@ -78,6 +79,8 @@ export default function DteSettingsPanel() {
           ))}
         </ul>
       )}
+
+      <AssistedCertificationCard onboarding={onboarding} />
 
       <ol className="space-y-3">
         {onboarding.steps.map((step, index) => {

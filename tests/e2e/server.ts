@@ -10,11 +10,21 @@ process.env.PARKIA_STORAGE_PATH = join(tempDir, 'storage');
 process.env.PARKIA_BACKUP_PATH = join(tempDir, 'backups');
 process.env.NODE_ENV = 'test';
 process.env.PARKIA_SEED_DEMO = 'true';
+// Cuenta dedicada del equipo de Parkia (administrador de plataforma). admin@parkia.local sigue siendo solo admin de empresa.
+process.env.PARKIA_PLATFORM_ADMINS = 'plataforma@parkia-e2e.cl';
 const { prepareTestDatabase } = await import('../support/pgTestDatabase');
 const dropTestDatabase = await prepareTestDatabase();
 const { db } = await import('../../server/db');
 const { createApiApp, attachErrorHandler } = await import('../../server/app');
 await db.prepare('UPDATE staff SET must_change_password = 0').run();
+{
+  const { hashPassword } = await import('../../server/auth/password');
+  const created = await db.prepare(`
+    INSERT INTO staff (name, rut, email, role, status, password_hash, must_change_password, email_verified)
+    VALUES ('Equipo Parkia', '99.999.999-9', 'plataforma@parkia-e2e.cl', 'admin', 'active', ?, 0, 1)
+  `).run(hashPassword('Plataforma2026!'));
+  await db.prepare("INSERT INTO tenant_memberships (tenant_id, staff_id, role, status) VALUES (1, ?, 'admin', 'active')").run(created.lastInsertRowid);
+}
 const app = createApiApp({ logger: false });
 // Solo para pruebas e2e: permite simular que un ticket lleva una hora dentro.
 app.post('/__e2e__/age-ticket/:id', async (req, res) => {

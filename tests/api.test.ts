@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { addCalendarDays, todayLocal } from "../shared/dates";
 import { after, before, test } from "node:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -404,7 +405,7 @@ test("records applied database migrations", async () => {
   const rows = await db.prepare("SELECT id FROM schema_migrations ORDER BY id").all() as { id: string }[];
   if (db.dialect === "postgres") {
     // PostgreSQL usa las migraciones de Drizzle (server/db/migrations).
-    assert.deepEqual(rows.map((row) => row.id), ["pg:0000_initial", "pg:0001_dte_dates", "pg:0002_payment_date", "pg:0003_rate_plans_agreements", "pg:0004_payment_gateways", "pg:0005_mail_outbox", "pg:0006_self_serve_signup", "pg:0007_onboarding_state", "pg:0008_subscription_lifecycle", "pg:0009_platform_impersonation", "pg:0010_ley_21719", "pg:0011_uf_oneclick_billing", "pg:0012_operator_ops", "pg:0013_job_runs", "pg:0014_totp_hardening", "pg:0015_phase7"]);
+    assert.deepEqual(rows.map((row) => row.id), ["pg:0000_initial", "pg:0001_dte_dates", "pg:0002_payment_date", "pg:0003_rate_plans_agreements", "pg:0004_payment_gateways", "pg:0005_mail_outbox", "pg:0006_self_serve_signup", "pg:0007_onboarding_state", "pg:0008_subscription_lifecycle", "pg:0009_platform_impersonation", "pg:0010_ley_21719", "pg:0011_uf_oneclick_billing", "pg:0012_operator_ops", "pg:0013_job_runs", "pg:0014_totp_hardening", "pg:0015_phase7", "pg:0016_dte_assisted_requests"]);
     return;
   }
   assert.deepEqual(rows.map((row) => row.id), [
@@ -467,6 +468,7 @@ test("records applied database migrations", async () => {
     "082_phase7_portal",
     "083_phase7_reservations_reajuste",
     "084_plan_uf_prices",
+    "085_dte_assisted_requests",
   ]);
 });
 
@@ -3658,8 +3660,9 @@ test("manual override of denied visitor exit completes ticket and frees space", 
 
 test("manages operational tasks", async () => {
   const cookie = await login();
-  const today = new Date().toISOString().slice(0, 10);
-  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  // El dia de negocio es el de Santiago (como el servidor): en UTC, de noche ya seria manana.
+  const today = todayLocal();
+  const yesterday = addCalendarDays(today, -1);
 
   const createRes = await fetch(`${baseUrl}/api/tasks`, {
     method: "POST",
@@ -6191,7 +6194,7 @@ test("creates database backups for admins only", { skip: db.dialect !== "sqlite"
 
 test("uploads and downloads client documents from local storage", async () => {
   const cookie = await login();
-  const soonDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const soonDate = addCalendarDays(todayLocal(), 7);
 
   const uploadRes = await fetch(`${baseUrl}/api/documents/client/1`, {
     method: "POST",
@@ -7443,7 +7446,7 @@ test("online payments: public pay page, signed webhooks, Webpay return, duplicat
     assert.equal((await db.prepare("SELECT status FROM payment_intents WHERE provider_token = ?").get(abandonedToken) as any).status, "expired");
 
     // ---- Cuotas de abonados: enlace de pago y confirmacion.
-    const dueDate = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+    const dueDate = addCalendarDays(todayLocal(), 5);
     const receivable = await db.prepare("INSERT INTO payments (contract_id, amount, due_date, status, tenant_id) VALUES (1, 48000, ?, 'pending', 1)").run(dueDate);
     const payId = Number(receivable.lastInsertRowid);
     assert.equal((await fetch(`${baseUrl}/api/payments/${payId}/pay-link`, { method: "POST", headers: { Cookie: guard } })).status, 403);
